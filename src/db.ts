@@ -32,7 +32,6 @@ import {
   deleteField,
   query,
   where,
-  orderBy,
   getDocs,
   Timestamp,
   increment,
@@ -105,30 +104,6 @@ export async function getRidesByDate(date: string): Promise<Ride[]> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// GET ALL ACTIVE FUTURE RIDES  (used by the Search page)
-//
-// Fetches every ride where departureAt >= right now, ordered soonest first.
-// Status filtering ("active" only) and from/to/date filtering are done
-// client-side so we don't need any composite Firestore indexes.
-//
-// Called from: App.tsx → handleSearchRide()
-// ─────────────────────────────────────────────────────────────────────────────
-/**
- * @deprecated Use getRidesByDate(date) instead to avoid full collection scans and excessive read quotas.
- */
-export async function getActiveFutureRides(): Promise<Ride[]> {
-  // Only inequality filter here (">=") → no composite index needed.
-  // We order by the same field we filter on, also safe without an index.
-  const q = query(
-    collection(db, RIDES_COLLECTION),
-    where("departureAt", ">=", Timestamp.now()),
-    orderBy("departureAt", "asc"),
-  );
-  const snapshot = await getDocs(q);
-  return ridesFromSnapshot(snapshot);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // GET RIDES POSTED BY THE CURRENT USER  (used by My Rides page)
 //
 // Fetches ALL rides (past + future, active + cancelled) for the logged-in user.
@@ -167,20 +142,6 @@ export async function cancelRide(rideId: string): Promise<void> {
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// TOGGLE AVAILABILITY  (full ↔ available, without cancelling the ride)
-//
-// The sharer can flip this flag if, say, their auto is now full, or if
-// someone dropped out and a seat opened up again.
-//
-// Called from: App.tsx → handleToggleAvailability()
-// ─────────────────────────────────────────────────────────────────────────────
-export async function setRideAvailability(
-  rideId:      string,
-  isAvailable: boolean,
-): Promise<void> {
-  await updateDoc(doc(db, RIDES_COLLECTION, rideId), { isAvailable });
-}
 export async function updateAvailableSeats(rideId: string, availableSeats: number): Promise<void> {
   const rideRef = doc(db, RIDES_COLLECTION, rideId);
   await updateDoc(rideRef, { availableSeats });

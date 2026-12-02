@@ -30,7 +30,6 @@ import {
   getRidesByDate,
   getMyRides,
   cancelRide,
-  setRideAvailability,
   updateAvailableSeats,
   buildDepartureTimestamp,
   getSharedRide,
@@ -62,7 +61,7 @@ import {
 import {
   COLLEGE_LOCATIONS,
   TRANSIT_LOCATIONS,
-  locationsMatch,
+  isSearchResult,
   MAX_ALERTS,
   MAX_SEEN_IDS,
   ALERT_COOLDOWN_MS,
@@ -107,15 +106,21 @@ const VEHICLE_LABELS: Record<VehicleType, string> = {
 // HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
 
+// "Now" comes from getTrueTime(), which corrects the phone's clock using the server's time,
+// so a phone with a wrong clock can't post in the past or see departed rides as upcoming.
+function nowSeconds(): number {
+  return Math.floor(getTrueTime() / 1000);
+}
+
 function getLocalDateISO() {
-  const now = new Date();
+  const now = new Date(getTrueTime());
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
     .toISOString()
     .slice(0, 10);
 }
 
 function getLocalTimeHHMM() {
-  return new Date().toTimeString().slice(0, 5);
+  return new Date(getTrueTime()).toTimeString().slice(0, 5);
 }
 
 // Format a Firestore Timestamp into a readable string like "15 Jun · 08:30".
@@ -165,7 +170,6 @@ function RideCard({
   dark,
   showActions = false,
   onCancel,
-  onToggleAvailability,
   onUpdateSeats,
   onShare,
   highlight,
@@ -175,7 +179,6 @@ function RideCard({
   dark: boolean;
   showActions?: boolean;
   onCancel?: (id: string) => void;
-  onToggleAvailability?: (id: string, current: boolean) => void;
   onUpdateSeats?: (id: string, newSeats: number) => void;
   onShare?: (ride: Ride) => void;
   highlight?: boolean;
@@ -188,12 +191,12 @@ function RideCard({
     if (highlight) setIsHighlighted(true);
   }, [highlight]);
 
-  const isPast = ride.departureAt.seconds < Timestamp.now().seconds;
+  const isPast = ride.departureAt.seconds < nowSeconds();
   const isCancelled = ride.status === "cancelled";
 
   // Availability badge
   const hasSeatData = ride.totalSeats !== undefined && ride.availableSeats !== undefined;
-  const derivedIsAvailable = hasSeatData ? ride.availableSeats! > 0 : ride.isAvailable;
+  const derivedIsAvailable = hasSeatData ? ride.availableSeats! > 0 : true;
 
   const availBadge = isCancelled
     ? { label: "Cancelled", cls: dark ? "bg-red-900/40 text-red-400" : "bg-red-100 text-red-700" }
@@ -315,7 +318,7 @@ function RideCard({
       {/* Action buttons — only shown on My Rides page */}
       {showActions && !isCancelled && !isPast && (
         <div className="flex gap-3 pt-2 flex-wrap items-center">
-          {hasSeatData ? (
+          {hasSeatData && (
             <div className="flex items-center gap-2 rounded-full border px-3 py-1.5" style={{ borderColor: dark ? 'rgba(255,255,255,0.1)' : '#ddd2ea' }}>
               <span className={cn("text-sm font-medium mr-1", dark ? "text-slate-300" : "text-[#5a4f72]")}>Seats:</span>
               <button
@@ -344,19 +347,6 @@ function RideCard({
                 +
               </button>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onToggleAvailability?.(ride.id, !!ride.isAvailable)}
-              className={cn(
-                "rounded-full px-5 py-2 text-sm font-semibold transition-all",
-                ride.isAvailable
-                  ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
-                  : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200",
-              )}
-            >
-              {ride.isAvailable ? "Mark as Full" : "Mark as Available"}
-            </button>
           )}
 
           <button
@@ -443,7 +433,7 @@ function AlertsPage({
     for (const alert of alerts) {
       const allRides = alertMatches[alert.date] || [];
       const eligibleRides = allRides.filter((r) =>
-        isRideEligibleForAlert(r, alert, uid, Math.floor(getTrueTime() / 1000))
+        isRideEligibleForAlert(r, alert, uid, nowSeconds())
       );
       const unread = getUnreadRideIds(eligibleRides, alert);
       if (unread.length === 0) continue;
@@ -544,7 +534,7 @@ function AlertsPage({
                 const allRides = alertMatches[alert.date] || [];
                 const eligibleRides = allRides
                   .filter((r) =>
-                    isRideEligibleForAlert(r, alert, uid, Math.floor(getTrueTime() / 1000))
+                    isRideEligibleForAlert(r, alert, uid, nowSeconds())
                   )
                   .sort((a, b) => a.departureAt.seconds - b.departureAt.seconds);
 
@@ -943,7 +933,7 @@ function App() {
         }
 
         const isCancelled = ride.status === "cancelled";
-        const isDeparted = ride.departureAt.seconds < Timestamp.now().seconds;
+        const isDeparted = ride.departureAt.seconds < nowSeconds();
 
         if (isCancelled || isDeparted) {
           setSharedRide(null);
@@ -1147,16 +1137,11 @@ function App() {
 
     try {
       const ridesOnDate = await getRidesByDate(date);
-      const nowSeconds = Timestamp.now().seconds;
+      const now = nowSeconds();
 
+      // Active, not yet departed, with a free seat, on the searched route (same rule as alerts).
       const matches = ridesOnDate
-        .filter((r) => {
-          if (r.status !== "active") return false;
-          if (r.departureAt.seconds < nowSeconds) return false; // Exclude already departed rides for today
-          if (from && !locationsMatch(from, r.from)) return false;
-          if (to && !locationsMatch(to, r.to)) return false;
-          return true;
-        })
+        .filter((r) => isSearchResult(r, { from, to }, now))
         .sort((a, b) => a.departureAt.seconds - b.departureAt.seconds); // In-memory sort by departure time
 
       setSearchResults(matches);
@@ -1228,7 +1213,7 @@ function App() {
       const freshMatches = await fetchAlertsData(uid);
       const dateRides = (freshMatches ? freshMatches[created.date] : alertMatches[created.date]) || [];
       const hasEligible = dateRides.some((r) =>
-        isRideEligibleForAlert(r, created, uid, Math.floor(getTrueTime() / 1000))
+        isRideEligibleForAlert(r, created, uid, nowSeconds())
       );
       if (hasEligible) {
         setWatchMessage({ text: "A matching ride was just posted.", showLink: true });
@@ -1267,7 +1252,7 @@ function App() {
   const unreadAlertCount = useMemo(() => {
     const uid = currentUser?.uid;
     if (!uid) return 0;
-    const nowSec = Math.floor(getTrueTime() / 1000);
+    const nowSec = nowSeconds();
     let count = 0;
     for (const alert of alerts) {
       const eligibleRides = (alertMatches[alert.date] || []).filter((r) =>
@@ -1306,17 +1291,6 @@ function App() {
       );
     } catch {
       alert("Could not cancel. Please try again.");
-    }
-  };
-
-  const handleToggleAvailability = async (rideId: string, current: boolean) => {
-    try {
-      await setRideAvailability(rideId, !current);
-      setMyRides((prev) =>
-        prev.map((r) => (r.id === rideId ? { ...r, isAvailable: !current } : r)),
-      );
-    } catch {
-      alert("Could not update. Please try again.");
     }
   };
 
@@ -1367,7 +1341,7 @@ function App() {
   };
 
   const { nextRide, upcoming, history } = useMemo(
-    () => partitionRides(myRides, Timestamp.now().seconds),
+    () => partitionRides(myRides, nowSeconds()),
     [myRides]
   );
 
@@ -1460,7 +1434,7 @@ function App() {
               )}
             >
               <span>
-                Contact info viewed {n} {n === 1 ? "time" : "times"}. Mark as full to stop messages.
+                Contact info viewed {n} {n === 1 ? "time" : "times"}. Set seats to 0 when you're full to stop messages.
               </span>
               <button
                 type="button"
@@ -1480,7 +1454,6 @@ function App() {
           dark={isDark}
           showActions
           onCancel={handleCancelRide}
-          onToggleAvailability={handleToggleAvailability}
           onUpdateSeats={handleUpdateSeats}
           onShare={handleShareRide}
           onContactReveal={handleContactReveal}
@@ -2438,7 +2411,6 @@ function App() {
                                   dark={isDark}
                                   showActions
                                   onCancel={handleCancelRide}
-                                  onToggleAvailability={handleToggleAvailability}
                                   onUpdateSeats={handleUpdateSeats}
                                   onShare={handleShareRide}
                                 />
