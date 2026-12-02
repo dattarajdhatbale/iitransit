@@ -1,12 +1,144 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-      function isStudent() {
+
+    // ── Who may use the app ─────────────────────────────────────────────────
+    function isStudent() {
       return request.auth != null
         && request.auth.token.email_verified == true
         && request.auth.token.email.matches('.*@iitbbs\\.ac\\.in');
     }
 
+    // ── Values a ride may hold ──────────────────────────────────────────────
+    function isLocation(place) {
+      return place in [
+        'RHR', 'BHR', 'MHR', 'L-Gate', 'Main Gate',
+        'Khurda Road Junction Railway Station',
+        'Bhubaneswar Railway Station',
+        'Biju Patnaik International Airport',
+        'Baramunda ISBT (BSABT)'
+      ];
+    }
+
+    function ridePath(rideId) {
+      return /databases/$(database)/documents/rides/$(rideId);
+    }
+    function contactPath(rideId) {
+      return /databases/$(database)/documents/rideContacts/$(rideId);
+    }
+    function revealPath(rideId) {
+      return /databases/$(database)/documents/reveals/$(request.auth.uid + '_' + rideId);
+    }
+    function quotaPath() {
+      return /databases/$(database)/documents/revealQuota/$(request.auth.uid);
+    }
+
+    // A brand-new ride, exactly as the app's Post a Ride form writes it. The phone number is not
+    // on the ride: it is written to rideContacts/{rideId} in the same batch.
+    function isValidNewRide(rideId, ride) {
+      return ride.keys().hasOnly(['postedBy', 'from', 'to', 'date', 'time', 'departureAt',
+                                  'vehicleType', 'totalSeats', 'availableSeats', 'farePerPerson',
+                                  'notes', 'status', 'createdAt'])
+        && ride.keys().hasAll(['postedBy', 'from', 'to', 'date', 'time', 'departureAt',
+                               'vehicleType', 'totalSeats', 'availableSeats', 'farePerPerson',
+                               'notes', 'status', 'createdAt'])
+        && existsAfter(contactPath(rideId))
+
+        // The poster is the person signed in: their own id, email and Google name.
+        && ride.postedBy.keys().hasOnly(['uid', 'email', 'name'])
+        && ride.postedBy.uid == request.auth.uid
+        && ride.postedBy.email == request.auth.token.email
+        && ride.postedBy.name == request.auth.token.get('name', '')
+
+        // Route: two different places from the app's list.
+        && isLocation(ride.from)
+        && isLocation(ride.to)
+        && ride.from != ride.to
+
+        // When: well-formed, not in the past (6 hours' grace for phones with wrong clocks),
+        // and not absurdly far ahead.
+        && ride.date is string && ride.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && ride.time is string && ride.time.matches('[0-2][0-9]:[0-5][0-9]')
+        && ride.departureAt is timestamp
+        && ride.departureAt > request.time - duration.value(6, 'h')
+        && ride.departureAt < request.time + duration.value(180, 'd')
+
+        // Details.
+        && ride.vehicleType in ['cab', 'auto', 'car', 'other']
+        && ride.totalSeats is int && ride.totalSeats >= 1 && ride.totalSeats <= 50
+        && ride.availableSeats is int && ride.availableSeats >= 0
+        && ride.availableSeats <= ride.totalSeats
+        && (ride.farePerPerson == null
+            || (ride.farePerPerson is number && ride.farePerPerson >= 0 && ride.farePerPerson <= 100000))
+        && ride.notes is string && ride.notes.size() <= 1000
+
+        // Lifecycle: starts active, stamped when posted (a day's grace for wrong clocks).
+        && ride.status == 'active'
+        && ride.createdAt is timestamp
+        && ride.createdAt > request.time - duration.value(1, 'd')
+        && ride.createdAt < request.time + duration.value(1, 'd');
+    }
+
+    // What the poster may change later: the available seats (within the total), and cancelling.
+    function isValidPosterUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let after = request.resource.data;
+      return changed.hasOnly(['availableSeats', 'status'])
+        && (!('availableSeats' in changed)
+            || (after.availableSeats is int
+                && after.availableSeats >= 0
+                && after.availableSeats <= resource.data.get('totalSeats', 0)))
+        && (!('status' in changed)
+            || (resource.data.status == 'active' && after.status == 'cancelled'));
+    }
+
+    // The Show Contact counter goes up by exactly one, and only in the same batch that creates
+    // this student's first reveal of the ride. So each student counts once per ride.
+    function isContactClick(rideId) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contactClicks'])
+        && request.resource.data.contactClicks == resource.data.get('contactClicks', 0) + 1
+        && !exists(revealPath(rideId))
+        && existsAfter(revealPath(rideId));
+    }
+
+    // ── Show Contact ────────────────────────────────────────────────────────
+    // A reveal records that this student saw one ride's number. It must come in one batch with
+    // +1 on the ride's counter and +1 on the student's reveal quota.
+    function isValidReveal(revealId) {
+      let r = request.resource.data;
+      let ride = get(ridePath(r.rideId)).data;
+      return r.keys().hasOnly(['uid', 'rideId', 'posterUid', 'revealedAt'])
+        && r.keys().hasAll(['uid', 'rideId', 'posterUid', 'revealedAt'])
+        && r.uid == request.auth.uid
+        && r.rideId is string
+        && revealId == request.auth.uid + '_' + r.rideId
+        && r.revealedAt == request.time
+        && r.posterUid == ride.postedBy.uid
+        && r.posterUid != request.auth.uid
+        && ride.status == 'active'
+        && getAfter(ridePath(r.rideId)).data.get('contactClicks', 0) == ride.get('contactClicks', 0) + 1
+        && quotaAdvanced();
+    }
+
+    // The student's reveal quota went up by one in this batch (or a new 24-hour window started).
+    function quotaAdvanced() {
+      let after = getAfter(quotaPath()).data;
+      return after.count <= 10
+        && (exists(quotaPath())
+            ? (after.count == get(quotaPath()).data.count + 1
+               || (after.count == 1 && after.windowStart == request.time))
+            : after.count == 1);
+    }
+
+    // A quota that starts a new window: one reveal, starting now.
+    function isFreshQuota() {
+      return request.resource.data.keys().hasOnly(['windowStart', 'count'])
+        && request.resource.data.keys().hasAll(['windowStart', 'count'])
+        && request.resource.data.windowStart == request.time
+        && request.resource.data.count == 1;
+    }
+
+    // ── Collections ─────────────────────────────────────────────────────────
     match /users/{uid} {
       allow read, delete: if isStudent() && request.auth.uid == uid;
       allow create, update: if isStudent()
@@ -46,28 +178,49 @@ service cloud.firestore {
     }
 
     match /rides/{rideId} {
-      allow read: if request.auth != null
-                  && request.auth.token.email.matches('.*@iitbbs\\.ac\\.in');
-      allow create: if request.auth != null
-                    && request.auth.token.email.matches('.*@iitbbs\\.ac\\.in')
-                    && request.resource.data.postedBy.uid == request.auth.uid;
-      allow update: if request.auth != null 
-  && request.auth.token.email.matches('.*@iitbbs\\.ac\\.in')
-  && (
-    // The original poster can update the full document
-    resource.data.postedBy.uid == request.auth.uid
-    ||
-    // Any verified student can ONLY increment contactClicks by exactly 1.
-    // get() with default 0 handles rides posted before this field existed.
-    (
-      request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['contactClicks'])
-      && request.resource.data.contactClicks == 
-         (resource.data.get('contactClicks', 0) + 1)
-    )
-  );
-
+      allow read: if isStudent();
+      allow create: if isStudent() && isValidNewRide(rideId, request.resource.data);
+      allow update: if isStudent()
+        && ((resource.data.postedBy.uid == request.auth.uid && isValidPosterUpdate())
+            || isContactClick(rideId));
       allow delete: if false;
+    }
+
+    // A ride's phone number. Written once, with the ride; readable only by its poster or by a
+    // student who has a reveal for that ride. Never listable, never changed.
+    match /rideContacts/{rideId} {
+      allow get: if isStudent()
+        && (resource.data.posterUid == request.auth.uid || exists(revealPath(rideId)));
+      allow create: if isStudent()
+        && request.resource.data.keys().hasOnly(['contact', 'posterUid'])
+        && request.resource.data.keys().hasAll(['contact', 'posterUid'])
+        && request.resource.data.posterUid == request.auth.uid
+        && request.resource.data.contact is string
+        && request.resource.data.contact.matches('[6-9][0-9]{9}')
+        && !exists(ridePath(rideId))
+        && getAfter(ridePath(rideId)).data.postedBy.uid == request.auth.uid;
+    }
+
+    // Who revealed which ride's number. A student can check only their own reveals.
+    match /reveals/{revealId} {
+      allow get: if isStudent()
+        && (resource == null
+            ? revealId.matches('^' + request.auth.uid + '_.*')
+            : resource.data.uid == request.auth.uid);
+      allow create: if isStudent() && isValidReveal(revealId);
+    }
+
+    // At most 10 reveals per student in a rolling 24-hour window.
+    match /revealQuota/{uid} {
+      allow get: if isStudent() && request.auth.uid == uid;
+      allow create: if isStudent() && request.auth.uid == uid && isFreshQuota();
+      allow update: if isStudent() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['windowStart', 'count'])
+        && ((request.resource.data.windowStart == resource.data.windowStart
+             && request.resource.data.count == resource.data.count + 1
+             && request.resource.data.count <= 10)
+            || (resource.data.windowStart + duration.value(1, 'd') <= request.time
+                && isFreshQuota()));
     }
   }
 }

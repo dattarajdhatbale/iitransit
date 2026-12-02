@@ -28,7 +28,7 @@ IITransit provides a simple, focused interface: post a ride you are offering, or
 - **Watched searches & alerts (`/alerts`)** — Watch any route and date with a single click from empty or populated search results. A navbar bell shows an unread badge when matching rides have been posted. Matches are checked when the app opens, on the alerts page, and when you come back to the app (at most every 15 minutes), so there is no server and no push notification.
 - **Search-to-post conversion** — If a search returns zero rides, a 1-click "Offer This Ride Instead" action redirects to `/post` with the route and date prefilled.
 - **User profile & contact autofill (`/profile`)** — Save a default WhatsApp/phone number in your profile (with automatic `+91`/`0` stripping and Indian mobile regex validation) so it auto-populates when posting future rides.
-- **Privacy-first contact reveal** — Phone numbers are hidden by default. A "Show Contact" button reveals a WhatsApp deep link, reducing unsolicited exposure while tracking reveal telemetry.
+- **Private phone numbers** — A ride's number is stored apart from the ride, so searching never downloads anyone's contact. "Show Contact" records a reveal and then opens a WhatsApp link; each student can reveal up to 10 numbers in 24 hours.
 - **My Rides & numbered pagination** — Manage posted rides: cancel a ride, or adjust available seats as people join. Rides are grouped into upcoming and past with clean numbered pagination across ride histories and search results.
 - **Campus fuzzy matching** — Searching from any campus location (RHR, BHR, MHR, L-Gate, Main Gate) returns rides departing from any campus location to the same transit hub, since the walking distance between hostels is negligible.
 - **Shareable ride links** — Every ride card has a share button that opens the device's native share sheet. Generates a deep link (`/search?id=...`) that opens the app focused on that specific ride, with a highlight animation.
@@ -70,15 +70,15 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 
 ## Architecture and Engineering Decisions
 
-**No custom backend & hardened security rules.** The app reads and writes directly to Firestore from the client. Multi-collection Firebase Security Rules (`firestore.rules`) guard `/rides`, `/users`, and `/alerts` server-side — enforcing `@iitbbs.ac.in` email verification, strict schema/key whitelists, regex validation, and server timestamp comparisons (`request.time`).
+**No custom backend & hardened security rules.** The app reads and writes directly to Firestore from the client, so `firestore.rules` is the real security layer, not the UI. It enforces `@iitbbs.ac.in` sign-in with a verified email; a new ride must carry the poster's own uid, email and name, use known places, a sensible date, seats and fare, and only the app's fields; afterwards the poster can only change the available seats or cancel.
 
 **Date-scoped queries for read quota optimization.** Instead of scanning the entire future rides collection, searches execute single-field equality queries on the `date` string (`getRidesByDate`) and filter upcoming departures in memory. This minimizes Firestore read consumption and requires zero manual composite indexes.
 
-**Network time synchronization (clock skew compensation).** An internal utility (`timeUtils.ts`) pings the origin via a lightweight zero-cache `HEAD` request to read the server's authoritative `Date` header and compute client-to-server clock offset. This prevents devices with skewed system clocks from falsely filtering out valid upcoming rides.
+**Network time synchronization (clock skew compensation).** An internal utility (`timeUtils.ts`) pings the origin via a lightweight zero-cache `HEAD` request to read the server's authoritative `Date` header and compute client-to-server clock offset. Every "now" in the app uses it, so a phone with a wrong clock can't post in the past or misjudge which rides have departed.
 
 **Deterministic alert IDs & rate limiting.** Watched search alerts use deterministic composite IDs (`uid_date_from_to`) to prevent duplicate watches at the database level, paired with a 5-alert cap per user and a 15-minute notification cooldown.
 
-**Atomic contact reveal telemetry.** Clicking "Show Contact" atomically increments `contactClicks` (+1) on the ride document. Custom security rules allow any verified student to increment *only* `contactClicks` by `+1`, while locking all other ride mutations strictly to the original poster.
+**Contact privacy without a server.** Each ride's number lives in `rideContacts/{rideId}`, written in the same batch as the ride and never listable. "Show Contact" writes one batch: a `reveals/{uid}_{rideId}` record, `contactClicks + 1` on the ride, and `+1` on the student's `revealQuota`. The rules check all three together, so a number can only be read after a recorded reveal, each student counts once per ride, and nobody can reveal more than 10 numbers in 24 hours.
 
 **Domain-restricted authentication.** Firebase Auth handles Google sign-in, and `onAuthStateChanged` enforces the `@iitbbs.ac.in` domain check on every session resolution — not just at login. Any session from an outside account is immediately signed out.
 
@@ -92,7 +92,7 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 
 **The view stays put.** The intro is pinned while it plays, which adds scroll distance below it. When the pin is added, removed or resized (Motion toggled, phone rotated), `scrollMapping.ts` moves the scroll position so the reader keeps looking at the same thing.
 
-**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `timeUtils.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. `App.tsx` focuses on declarative SPA routing and UI state.
+**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `revealUtils.ts`, `timeUtils.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. `App.tsx` focuses on declarative SPA routing and UI state.
 
 ---
 
@@ -158,7 +158,8 @@ src/
   types.ts             TypeScript interfaces for Ride, SearchAlert, UserProfile, etc.
   index.css            Design tokens and global component styles
   utils/
-    alertUtils.ts      Watched search matching, deterministic IDs, and cooldown logic
+    alertUtils.ts      Search and watched-search matching, deterministic IDs, and cooldown logic
+    revealUtils.ts     Show Contact daily limit (10 reveals in 24 hours)
     profileUtils.ts    Phone sanitization, validation, and pagination helpers
     timeUtils.ts       Server clock offset sync via HTTP HEAD Date header
     cn.ts              Tailwind class merger utility
@@ -171,7 +172,7 @@ src/
     parts/             Shared pieces: phone frame, ride card copy, screenshots, example dates
     styles/            The intro art's colour theme (generated)
 design/intro-art/      Source artwork; tools/make_scenes.py generates the scenes
-firestore.rules        Server-side schema, auth, and mutation security rules
+firestore.rules        Security rules: who may read and write what, and what a valid ride, reveal and quota look like
 ```
 
 ---

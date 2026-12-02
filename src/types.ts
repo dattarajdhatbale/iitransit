@@ -73,7 +73,8 @@ export type Ride = {
   totalSeats?: number;      // optional only because the earliest test rides lacked it
   availableSeats?: number;
   farePerPerson: number | null; // null → "contact to discuss"
-  contact:       string;     // WhatsApp / phone number shown to other logged-in users
+  // The phone number is NOT on the ride: it lives in rideContacts/{rideId}, read through
+  // db.ts → revealContact(). contactClicks counts each student who revealed it once.
   contactClicks?: number;
 
   // Optional free-text note from the sharer
