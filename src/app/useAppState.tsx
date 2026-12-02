@@ -18,8 +18,8 @@ import { Timestamp } from "firebase/firestore";
 import { auth } from "../firebase";
 import {
   postRide,
-  getRidesByDate,
-  getMyRides,
+  getRidesByDateCached,
+  getMyRidesCached,
   cancelRide,
   updateAvailableSeats,
   buildDepartureTimestamp,
@@ -143,7 +143,11 @@ export function useAppState() {
 
   // ── Alerts data fetcher ─────────────────────────────────────────────────────
 
-  const fetchAlertsData = async (uid: string): Promise<Record<string, Ride[]> | null> => {
+  // { fresh: true } skips the one-minute ride cache (the Refresh button on Watched Searches).
+  const fetchAlertsData = async (
+    uid: string,
+    options?: { fresh?: boolean },
+  ): Promise<Record<string, Ride[]> | null> => {
     if (inFlightUidRef.current === uid) {
       refetchAfterRef.current = true;
       return null;
@@ -174,7 +178,7 @@ export function useAppState() {
       }
 
       const distinctDates = Array.from(new Set(validAlerts.map((a) => a.date)));
-      const ridesByDate = await Promise.all(distinctDates.map((d) => getRidesByDate(d)));
+      const ridesByDate = await Promise.all(distinctDates.map((d) => getRidesByDateCached(d, options)));
       if (auth.currentUser?.uid !== uid) return null;
 
       const newMatches: Record<string, Ride[]> = {};
@@ -568,7 +572,7 @@ export function useAppState() {
     setSearchResults([]);
 
     try {
-      const ridesOnDate = await getRidesByDate(date);
+      const ridesOnDate = await getRidesByDateCached(date);
       const now = nowSeconds();
 
       // Active, not yet departed, with a free seat, on the searched route (same rule as alerts).
@@ -699,12 +703,13 @@ export function useAppState() {
 
   // ── My Rides handlers ──────────────────────────────────────────────────────
 
-  const loadMyRides = async () => {
+  // { fresh: true } skips the one-minute ride cache (the Refresh button on the profile).
+  const loadMyRides = async (options?: { fresh?: boolean }) => {
     if (!currentUser) return;
     setMyRidesLoading(true);
     setMyRidesError("");
     try {
-      const rides = await getMyRides(currentUser.uid);
+      const rides = await getMyRidesCached(currentUser.uid, options);
       setMyRides(rides);
     } catch {
       setMyRidesError("Could not load your rides. Please check your connection.");

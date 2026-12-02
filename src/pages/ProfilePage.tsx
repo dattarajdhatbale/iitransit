@@ -175,7 +175,7 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => {
-                loadMyRides();
+                loadMyRides({ fresh: true });
                 setHistoryPage(1);
               }}
               disabled={myRidesLoading}

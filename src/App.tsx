@@ -149,7 +149,7 @@ function App() {
                   onDelete={handleDeleteAlert}
                   onSeen={handleAlertSeen}
                   onRefresh={() => {
-                    if (currentUser?.uid) void fetchAlertsData(currentUser.uid);
+                    if (currentUser?.uid) void fetchAlertsData(currentUser.uid, { fresh: true });
                   }}
                 />
               </ProtectedRoute>
