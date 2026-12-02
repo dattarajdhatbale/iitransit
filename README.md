@@ -92,7 +92,7 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 
 **The view stays put.** The intro is pinned while it plays, which adds scroll distance below it. When the pin is added, removed or resized (Motion toggled, phone rotated), `scrollMapping.ts` moves the scroll position so the reader keeps looking at the same thing.
 
-**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `revealUtils.ts`, `timeUtils.ts`, `dates.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. `App.tsx` holds the app's state and routes; reusable UI lives in `components/` and `pages/`.
+**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `revealUtils.ts`, `timeUtils.ts`, `dates.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. App state and handlers live in `app/useAppState.tsx` and reach each page through `AppContext`; each screen is one file in `pages/`, reusable UI in `components/`, and `App.tsx` only wires up the routes.
 
 ---
 
@@ -148,9 +148,17 @@ src/
   lazyWithReload.ts    Lazy loading that reloads once if a chunk is missing after a deploy
   installPrompt.ts     Captures the PWA install prompt from the first page loaded
   theme.ts             Shared light/dark theme helpers
-  App.tsx              UI layer — app state, SPA routing, forms, and event handlers
+  App.tsx              App shell — routes, page background, and the AppContext provider
+  app/
+    useAppState.tsx    All app state, effects and handlers (auth, posting, search, alerts, profile)
+    AppContext.ts      Shares that state with every page through useApp()
   constants.ts         Allowed email domain, locations, vehicle labels, page sizes
   pages/
+    HomePage.tsx       Post a Ride / Find a Ride, account menu, install and theme controls
+    SignInPage.tsx     Google sign-in for @iitbbs.ac.in accounts
+    PostRidePage.tsx   The Post a Ride form
+    SearchPage.tsx     Search, results, shared-ride links, and watching a search
+    ProfilePage.tsx    Saved number, next ride, upcoming rides and history
     AlertsPage.tsx     Watched searches and their matching rides
   components/
     RideCard.tsx       One ride: details, Show Contact, and the poster's seat and cancel controls
