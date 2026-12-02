@@ -72,7 +72,7 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 
 **No custom backend & hardened security rules.** The app reads and writes directly to Firestore from the client, so `firestore.rules` is the real security layer, not the UI. It enforces `@iitbbs.ac.in` sign-in with a verified email; a new ride must carry the poster's own uid, email and name, use known places, a sensible date, seats and fare, and only the app's fields; afterwards the poster can only change the available seats or cancel.
 
-**Date-scoped queries for read quota optimization.** Instead of scanning the entire future rides collection, searches execute single-field equality queries on the `date` string (`getRidesByDate`) and filter upcoming departures in memory. This minimizes Firestore read consumption and requires zero manual composite indexes.
+**Date-scoped queries for read quota optimization.** Instead of scanning the entire future rides collection, searches execute single-field equality queries on the `date` string (`getRidesByDate`) and filter upcoming departures in memory. This minimizes Firestore read consumption and requires zero manual composite indexes. A one-minute in-memory cache (`ttlCache.ts`) shares each date's rides between Search, Watch this search and Watched Searches, so the same rides aren't downloaded twice in a row; the Refresh buttons bypass it, and posting, cancelling or changing seats clears it.
 
 **Network time synchronization (clock skew compensation).** An internal utility (`timeUtils.ts`) pings the origin via a lightweight zero-cache `HEAD` request to read the server's authoritative `Date` header and compute client-to-server clock offset. Every "now" in the app uses it, so a phone with a wrong clock can't post in the past or misjudge which rides have departed.
 
@@ -92,7 +92,7 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 
 **The view stays put.** The intro is pinned while it plays, which adds scroll distance below it. When the pin is added, removed or resized (Motion toggled, phone rotated), `scrollMapping.ts` moves the scroll position so the reader keeps looking at the same thing.
 
-**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `revealUtils.ts`, `timeUtils.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. `App.tsx` focuses on declarative SPA routing and UI state.
+**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `revealUtils.ts`, `timeUtils.ts`, `dates.ts`, `ttlCache.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. App state and handlers live in `app/useAppState.tsx` and reach each page through `AppContext`; each screen is one file in `pages/`, reusable UI in `components/`, and `App.tsx` only wires up the routes.
 
 ---
 
@@ -148,8 +148,22 @@ src/
   lazyWithReload.ts    Lazy loading that reloads once if a chunk is missing after a deploy
   installPrompt.ts     Captures the PWA install prompt from the first page loaded
   theme.ts             Shared light/dark theme helpers
-  App.tsx              UI layer — SPA routing, views, and event handlers
+  App.tsx              App shell — routes, page background, and the AppContext provider
+  app/
+    useAppState.tsx    All app state, effects and handlers (auth, posting, search, alerts, profile)
+    AppContext.ts      Shares that state with every page through useApp()
+  constants.ts         Allowed email domain, locations, vehicle labels, page sizes
+  pages/
+    HomePage.tsx       Post a Ride / Find a Ride, account menu, install and theme controls
+    SignInPage.tsx     Google sign-in for @iitbbs.ac.in accounts
+    PostRidePage.tsx   The Post a Ride form
+    SearchPage.tsx     Search, results, shared-ride links, and watching a search
+    ProfilePage.tsx    Saved number, next ride, upcoming rides and history
+    AlertsPage.tsx     Watched searches and their matching rides
   components/
+    RideCard.tsx       One ride: details, Show Contact, and the poster's seat and cancel controls
+    BackButton.tsx     The back button on every sub-page
+    ProtectedRoute.tsx Sends signed-out visitors to the sign-in page
     Avatar.tsx         User avatar with profile link and initials fallback
     Pagination.tsx     Numbered pagination
     icons.tsx          Custom SVG icon components
@@ -162,6 +176,8 @@ src/
     revealUtils.ts     Show Contact daily limit (10 reveals in 24 hours)
     profileUtils.ts    Phone sanitization, validation, and pagination helpers
     timeUtils.ts       Server clock offset sync via HTTP HEAD Date header
+    ttlCache.ts        One-minute cache that stops the same rides being downloaded twice
+    dates.ts           "Now", today's date, and ride date formats, from server-corrected time
     cn.ts              Tailwind class merger utility
   landing/
     LandingPage.tsx    The landing page: owns theme, Motion and scene state

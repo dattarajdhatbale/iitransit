@@ -44,6 +44,7 @@ export type { Ride, UserProfile } from "./types";
 import { buildAlertId, MAX_SEEN_IDS, type RideAlert } from "./utils/alertUtils";
 export type { RideAlert } from "./utils/alertUtils";
 import { nextRevealQuota, revealId } from "./utils/revealUtils";
+import { TtlCache, type CacheOptions } from "./utils/ttlCache";
 
 // The Firestore collection name. All rides live at /rides/{auto-id}
 const RIDES_COLLECTION = "rides";
@@ -96,6 +97,7 @@ export async function postRide(ride: NewRide, contact: string): Promise<string> 
     posterUid: ride.postedBy.uid,
   });
   await batch.commit();
+  forgetCachedRides();
   return rideRef.id;
 }
 
@@ -142,6 +144,34 @@ export async function getMyRides(uid: string): Promise<Ride[]> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// RIDE CACHE
+//
+// Each Firestore document read counts against the free daily quota, and a date's rides are often
+// needed several times in a minute: two searches for the same day, a search and then Watch this
+// search, the Watched Searches page and then a search. These keep each list for a minute.
+//
+//   • The Refresh buttons pass { fresh: true } and always fetch.
+//   • Posting, cancelling or changing seats forgets everything, so your own changes show at once.
+//   • Other students' new rides can take up to a minute to appear.
+// ─────────────────────────────────────────────────────────────────────────────
+const RIDE_CACHE_TTL_MS = 60 * 1000;
+const ridesByDateCache = new TtlCache<Ride[]>(RIDE_CACHE_TTL_MS);
+const myRidesCache = new TtlCache<Ride[]>(RIDE_CACHE_TTL_MS);
+
+export function getRidesByDateCached(date: string, options?: CacheOptions): Promise<Ride[]> {
+  return ridesByDateCache.get(date, () => getRidesByDate(date), options);
+}
+
+export function getMyRidesCached(uid: string, options?: CacheOptions): Promise<Ride[]> {
+  return myRidesCache.get(uid, () => getMyRides(uid), options);
+}
+
+export function forgetCachedRides(): void {
+  ridesByDateCache.clear();
+  myRidesCache.clear();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // CANCEL A RIDE  (soft-delete — sets status to "cancelled")
 //
 // We never hard-delete rides. This way:
@@ -154,11 +184,13 @@ export async function cancelRide(rideId: string): Promise<void> {
   await updateDoc(doc(db, RIDES_COLLECTION, rideId), {
     status: "cancelled",
   });
+  forgetCachedRides();
 }
 
 export async function updateAvailableSeats(rideId: string, availableSeats: number): Promise<void> {
   const rideRef = doc(db, RIDES_COLLECTION, rideId);
   await updateDoc(rideRef, { availableSeats });
+  forgetCachedRides();
 }
 
 export async function getSharedRide(rideId: string): Promise<Ride | null> {
