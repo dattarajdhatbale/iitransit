@@ -3,14 +3,17 @@
 //
 // PURPOSE: UI layer only. No Firestore calls live here — those are in db.ts.
 //          No Firebase init lives here — that's in firebase.ts.
-//          This file: routes, forms, and what the user sees.
+//          This file: the app's state, routes and forms. Shared pieces live in
+//          components/ (RideCard, BackButton, ProtectedRoute), pages/ (AlertsPage),
+//          constants.ts and utils/dates.ts.
 //
-// ROUTE MAP
-//   /         → Landing page (anyone can see; login prompt for actions)
+// ROUTE MAP (the landing page at / is handled by Root.tsx)
+//   /app      → Home: Post a Ride / Find a Ride
 //   /auth     → Sign-in page
 //   /post     → Post a ride (requires login)
 //   /search   → Search rides (requires login)
 //   /profile  → User profile and rides (requires login)
+//   /alerts   → Watched searches (requires login)
 //   /my-rides → Redirects to /profile
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -34,30 +37,24 @@ import {
   buildDepartureTimestamp,
   getSharedRide,
   revealContact,
-  RevealLimitError,
   getUserProfile,
   saveUserContact,
   getUserAlerts,
   createRideAlert,
   deleteRideAlert,
-  markAlertRidesSeen,
   type UserProfile,
 } from "./db";
 import { Avatar } from "./components/Avatar";
 import {
-  BackArrow,
   GoogleIcon,
   SunIconSmall,
   MoonIconSmall,
-  WhatsAppIcon,
-  ShareIcon,
   ChevronDownIcon,
   RefreshIcon,
   SpinnerIcon,
   Linkedin,
   FeedbackIcon,
   BellIcon,
-  TrashIcon,
 } from "./components/icons";
 import {
   COLLEGE_LOCATIONS,
@@ -72,7 +69,6 @@ import {
   type RideAlert,
 } from "./utils/alertUtils";
 import { syncTimeOffset, getTrueTime } from "./utils/timeUtils";
-import { REVEALS_PER_DAY } from "./utils/revealUtils";
 import type { Ride, VehicleType } from "./types";
 import { cn } from "./utils/cn";
 import {
@@ -84,571 +80,14 @@ import {
 import { Pagination } from "./components/Pagination";
 import { getInstallPrompt, clearInstallPrompt, subscribeInstallPrompt } from "./installPrompt";
 import { markReturningUser } from "./returningUser";
+import { ALLOWED_EMAIL_DOMAIN, SEARCH_PAGE_SIZE, ALL_LOCATIONS, VEHICLE_LABELS } from "./constants";
+import { nowSeconds, getLocalDateISO, getLocalTimeHHMM, formatShortDate } from "./utils/dates";
+import { BackButton } from "./components/BackButton";
+import { RideCard } from "./components/RideCard";
+import { ProtectedRoute } from "./components/ProtectedRoute";
+import { AlertsPage } from "./pages/AlertsPage";
 
 declare const showToast: any;
-
-// ─────────────────────────────────────────────────────────────────────────────
-// CONSTANTS
-// ─────────────────────────────────────────────────────────────────────────────
-
-const ALLOWED_EMAIL_DOMAIN = "iitbbs.ac.in";
-const SEARCH_PAGE_SIZE = 6;
-
-// Both dropdowns offer all locations so rides can go in either direction.
-const ALL_LOCATIONS = [...COLLEGE_LOCATIONS, ...TRANSIT_LOCATIONS];
-// Vehicle label map — keeps display names in one place.
-const VEHICLE_LABELS: Record<VehicleType, string> = {
-  cab: "Cab (OLA / Uber / etc.)",
-  auto: "Auto-rickshaw",
-  car: "Personal Car",
-  other: "Other",
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// HELPERS
-// ─────────────────────────────────────────────────────────────────────────────
-
-// "Now" comes from getTrueTime(), which corrects the phone's clock using the server's time,
-// so a phone with a wrong clock can't post in the past or see departed rides as upcoming.
-function nowSeconds(): number {
-  return Math.floor(getTrueTime() / 1000);
-}
-
-function getLocalDateISO() {
-  const now = new Date(getTrueTime());
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 10);
-}
-
-function getLocalTimeHHMM() {
-  return new Date(getTrueTime()).toTimeString().slice(0, 5);
-}
-
-// Format a Firestore Timestamp into a readable string like "15 Jun · 08:30".
-function formatDeparture(ts: Timestamp): string {
-  const d = ts.toDate();
-  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) +
-    " · " +
-    d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
-}
-
-function formatShortDate(dateStr: string): string {
-  const [year, month, day] = dateStr.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-  });
-}
-
-
-
-// ─────────────────────────────────────────────────────────────────────────────
-// SHARED SUB-COMPONENTS
-// ─────────────────────────────────────────────────────────────────────────────
-
-// Back button used on every sub-page.
-function BackButton({ onClick, dark }: { onClick: () => void; dark: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="Back"
-      className={cn(
-        "mb-8 inline-flex w-fit items-center justify-center rounded-xl p-3 text-xl font-medium shadow-md transition-all duration-300",
-        dark
-          ? "bg-[#1A2540] text-[#F8FAFC] border border-[rgba(255,255,255,0.08)] hover:bg-[#1E2D4A] hover:border-[rgba(139,92,246,0.3)]"
-          : "bg-[#a8deef] text-[#1f3145] hover:bg-[#96d5ea]",
-      )}
-    >
-      <BackArrow />
-    </button>
-  );
-}
-
-// A single ride result card — used on both Search and My Rides pages.
-function RideCard({
-  ride,
-  dark,
-  showActions = false,
-  onCancel,
-  onUpdateSeats,
-  onShare,
-  highlight,
-  onRevealContact,
-}: {
-  ride: Ride;
-  dark: boolean;
-  showActions?: boolean;
-  onCancel?: (id: string) => void;
-  onUpdateSeats?: (id: string, newSeats: number) => void;
-  onShare?: (ride: Ride) => void;
-  highlight?: boolean;
-  // Loads the ride's phone number (db.ts → revealContact). For other people's rides this records
-  // a reveal; the poster's own cards (showActions) load their number when shown.
-  onRevealContact?: (ride: Ride) => Promise<string>;
-}) {
-  const [contact, setContact] = useState<string | null>(null);
-  const [contactLoading, setContactLoading] = useState(false);
-  const [contactError, setContactError] = useState("");
-  const [isHighlighted, setIsHighlighted] = useState(false);
-
-  const loadContact = async () => {
-    if (!onRevealContact || contactLoading) return;
-    setContactLoading(true);
-    setContactError("");
-    try {
-      setContact(await onRevealContact(ride));
-    } catch (err) {
-      setContactError(
-        err instanceof RevealLimitError
-          ? `You've seen ${REVEALS_PER_DAY} numbers in the last 24 hours. Try again after ${new Date(
-              err.resetAtMs,
-            ).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}.`
-          : "Couldn't load the number. Please try again.",
-      );
-    } finally {
-      setContactLoading(false);
-    }
-  };
-
-  // The poster's own cards show their number straight away.
-  useEffect(() => {
-    if (showActions) void loadContact();
-  }, [showActions, ride.id]);
-
-  useEffect(() => {
-    if (highlight) setIsHighlighted(true);
-  }, [highlight]);
-
-  const isPast = ride.departureAt.seconds < nowSeconds();
-  const isCancelled = ride.status === "cancelled";
-
-  // Availability badge
-  const hasSeatData = ride.totalSeats !== undefined && ride.availableSeats !== undefined;
-  const derivedIsAvailable = hasSeatData ? ride.availableSeats! > 0 : true;
-
-  const availBadge = isCancelled
-    ? { label: "Cancelled", cls: dark ? "bg-red-900/40 text-red-400" : "bg-red-100 text-red-700" }
-    : isPast
-      ? { label: "Departed", cls: dark ? "bg-slate-700/40 text-slate-400" : "bg-slate-100 text-slate-500" }
-      : derivedIsAvailable
-        ? { label: "Available", cls: dark ? "bg-emerald-900/40 text-emerald-400" : "bg-emerald-100 text-emerald-700" }
-        : { label: "Full", cls: dark ? "bg-amber-900/40 text-amber-400" : "bg-amber-100 text-amber-700" };
-
-  return (
-    <div
-      id={`ride-${ride.id}`}
-      className={cn(
-        "rounded-2xl border p-5 space-y-2 transition-opacity",
-        dark ? "border-[rgba(255,255,255,0.06)] bg-[#121A2E]"
-          : "border-[#ddd2ea] bg-white/90",
-        (isCancelled || isPast) && "opacity-60",
-        isHighlighted && "ride-highlight",
-      )}
-      onAnimationEnd={() => setIsHighlighted(false)}
-    >
-      {/* Route + badge */}
-      <div className="flex items-start justify-between gap-2 flex-wrap">
-        <p className={cn("text-lg font-semibold", dark ? "text-slate-100" : "text-[#383a4e]")}>
-          {ride.from} → {ride.to}
-        </p>
-        <span className={cn("rounded-full px-3 py-0.5 text-sm font-medium", availBadge.cls)}>
-          {availBadge.label}
-        </span>
-      </div>
-
-      {/* Time + vehicle */}
-      <p className={cn("text-sm", dark ? "text-slate-300" : "text-[#686978]")}>
-        {formatDeparture(ride.departureAt)} &nbsp;·&nbsp; {VEHICLE_LABELS[ride.vehicleType] ?? ride.vehicleType}
-      </p>
-
-      {/* Fare */}
-      <p className={cn("text-sm", dark ? "text-slate-300" : "text-[#686978]")}>
-        Fare: {ride.farePerPerson !== null ? `₹${ride.farePerPerson} total` : "Contact to discuss"}
-      </p>
-
-      {/* Seat Availability */}
-      {hasSeatData && (
-        <p className={cn("text-sm", dark ? "text-slate-300" : "text-[#686978]")}>
-          Seats: <strong className={dark ? "text-slate-100" : "text-slate-900"}>{ride.availableSeats} / {ride.totalSeats}</strong> available
-        </p>
-      )}
-
-      {/* Notes (only if non-empty) */}
-      {ride.notes && (
-        <p className={cn("text-sm italic", dark ? "text-slate-400" : "text-[#888]")}>
-          "{ride.notes}"
-        </p>
-      )}
-
-      {/* Bottom section: Contact block on left, Share button on right */}
-      <div className="flex items-center justify-between gap-2 mt-2 flex-wrap">
-        <div className="flex items-center gap-3 flex-wrap">
-          {showActions ? (
-            <p className={cn("text-sm font-medium", dark ? "text-[#CBD5E1]" : "text-[#5a4f72]")}>
-              Contact: {contact ?? (contactLoading ? "…" : "—")}
-            </p>
-          ) : !contact ? (
-            <button
-              type="button"
-              onClick={() => void loadContact()}
-              disabled={contactLoading}
-              className={cn(
-                "rounded-full px-4 py-1.5 text-sm font-semibold transition-all",
-                dark
-                  ? "bg-[#1A2540] text-[#CBD5E1] border border-[rgba(255,255,255,0.06)] hover:bg-[#1E2D4A] hover:text-[#F8FAFC]"
-                  : "bg-[#eee6f5] text-[#5a4f72] hover:bg-[#e0d4f0]",
-              )}
-            >
-              {contactLoading ? "Loading…" : "Show Contact"}
-            </button>
-          ) : (
-            <a
-              href={`https://wa.me/91${contact}?text=${encodeURIComponent(`Hi, I saw your ride on IITransit from ${ride.from} to ${ride.to} on ${ride.date}. Is it still available?`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full bg-green-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-green-500 transition-all"
-            >
-              <WhatsAppIcon />
-              WhatsApp
-            </a>
-          )}
-
-          {!showActions && (
-            <p className={cn("text-xs", dark ? "text-slate-500" : "text-slate-400")}>
-              Posted by {ride.postedBy.name || ride.postedBy.email}
-            </p>
-          )}
-        </div>
-
-        {onShare && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onShare(ride);
-            }}
-            aria-label="Share ride"
-            className={cn(
-              "rounded-full p-1.5 transition-all hover:opacity-80",
-              dark ? "text-slate-400 hover:text-slate-200"
-                : "text-slate-500 hover:text-slate-700",
-            )}
-          >
-            <ShareIcon />
-          </button>
-        )}
-      </div>
-
-      {contactError && (
-        <p role="alert" className={cn("text-sm", dark ? "text-amber-300" : "text-amber-800")}>
-          {contactError}
-        </p>
-      )}
-
-      {/* Action buttons — only shown on My Rides page */}
-      {showActions && !isCancelled && !isPast && (
-        <div className="flex gap-3 pt-2 flex-wrap items-center">
-          {hasSeatData && (
-            <div className="flex items-center gap-2 rounded-full border px-3 py-1.5" style={{ borderColor: dark ? 'rgba(255,255,255,0.1)' : '#ddd2ea' }}>
-              <span className={cn("text-sm font-medium mr-1", dark ? "text-slate-300" : "text-[#5a4f72]")}>Seats:</span>
-              <button
-                type="button"
-                onClick={() => onUpdateSeats?.(ride.id, Math.max(0, ride.availableSeats! - 1))}
-                disabled={ride.availableSeats === 0}
-                className={cn(
-                  "flex h-6 w-6 items-center justify-center rounded-full transition-opacity disabled:opacity-30",
-                  dark ? "bg-slate-700 text-slate-100 hover:bg-slate-600" : "bg-slate-200 text-slate-700 hover:bg-slate-300"
-                )}
-              >
-                -
-              </button>
-              <span className={cn("w-4 text-center text-sm font-bold", dark ? "text-slate-100" : "text-slate-900")}>
-                {ride.availableSeats}
-              </span>
-              <button
-                type="button"
-                onClick={() => onUpdateSeats?.(ride.id, Math.min(ride.totalSeats!, ride.availableSeats! + 1))}
-                disabled={ride.availableSeats === ride.totalSeats}
-                className={cn(
-                  "flex h-6 w-6 items-center justify-center rounded-full transition-opacity disabled:opacity-30",
-                  dark ? "bg-slate-700 text-slate-100 hover:bg-slate-600" : "bg-slate-200 text-slate-700 hover:bg-slate-300"
-                )}
-              >
-                +
-              </button>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => onCancel?.(ride.id)}
-            className="rounded-full px-5 py-2 text-sm font-semibold bg-red-100 text-red-700 hover:bg-red-200 transition-all"
-          >
-            Cancel Ride
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-
-
-// ─────────────────────────────────────────────────────────────────────────────
-// PROTECTED ROUTE
-// ─────────────────────────────────────────────────────────────────────────────
-
-function ProtectedRoute({
-  children,
-  currentUser,
-  authLoading,
-}: {
-  children: React.ReactNode;
-  currentUser: User | null;
-  authLoading: boolean;
-}) {
-  const location = useLocation();
-  if (authLoading) return null;
-  if (!currentUser) {
-    return <Navigate to="/auth" state={{ from: location }} replace />;
-  }
-  return <>{children}</>;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// WATCHED SEARCHES (ALERTS) PAGE COMPONENT
-// ─────────────────────────────────────────────────────────────────────────────
-
-interface AlertsPageProps {
-  alerts: RideAlert[];
-  alertMatches: Record<string, Ride[]>;
-  uid: string;
-  loading: boolean;
-  error: boolean;
-  isDark: boolean;
-  cardBg: string;
-  heading: string;
-  muted: string;
-  btnMain: string;
-  btnCyan: string;
-  renderRide: (ride: Ride) => React.ReactNode;
-  onDelete: (alertId: string) => Promise<void>;
-  onSeen: (alertId: string, newlySeenIds: string[]) => void;
-  onRefresh: () => void;
-}
-
-function AlertsPage({
-  alerts,
-  alertMatches,
-  uid,
-  loading,
-  error,
-  isDark,
-  cardBg,
-  heading,
-  muted,
-  btnMain,
-  renderRide,
-  onDelete,
-  onSeen,
-  onRefresh,
-}: AlertsPageProps) {
-  const navigate = useNavigate();
-  const newIdsRef = useRef<Record<string, Set<string>>>({});
-  const stampedRef = useRef<Set<string>>(new Set());
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [deleteErrorId, setDeleteErrorId] = useState<string | null>(null);
-
-  useEffect(() => {
-    for (const alert of alerts) {
-      const allRides = alertMatches[alert.date] || [];
-      const eligibleRides = allRides.filter((r) =>
-        isRideEligibleForAlert(r, alert, uid, nowSeconds())
-      );
-      const unread = getUnreadRideIds(eligibleRides, alert);
-      if (unread.length === 0) continue;
-
-      if (!newIdsRef.current[alert.id]) {
-        newIdsRef.current[alert.id] = new Set();
-      }
-      for (const id of unread) {
-        newIdsRef.current[alert.id].add(id);
-      }
-
-      const toStamp = unread.filter((id) => !stampedRef.current.has(`${alert.id}:${id}`));
-      if (toStamp.length > 0) {
-        for (const id of toStamp) {
-          stampedRef.current.add(`${alert.id}:${id}`);
-        }
-        markAlertRidesSeen(alert.id, [...alert.seenRideIds, ...toStamp], alert.firstMatchSeenAt == null).catch(() => {});
-        onSeen(alert.id, toStamp);
-      }
-    }
-  }, [alerts, alertMatches, uid, onSeen]);
-
-  const handleDelete = async (alertId: string) => {
-    setDeleteErrorId(null);
-    setDeletingId(alertId);
-    try {
-      await onDelete(alertId);
-    } catch {
-      setDeleteErrorId(alertId);
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
-  const newBadgeClass = isDark
-    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30"
-    : "bg-cyan-100 text-cyan-800 border border-cyan-300";
-
-  return (
-    <section className="mx-auto flex min-h-[85vh] w-full max-w-4xl animate-rise flex-col">
-      <BackButton onClick={() => navigate("/app")} dark={isDark} />
-      <div className="mx-auto w-full max-w-2xl space-y-6">
-        <div className={cn("rounded-3xl p-6 md:p-8 shadow-xl", cardBg)}>
-          <div className="flex items-center justify-between gap-4 mb-6">
-            <h2 className={cn("text-2xl md:text-3xl font-bold", heading)}>
-              Watched searches
-            </h2>
-            <button
-              type="button"
-              aria-label="Refresh alerts"
-              onClick={onRefresh}
-              disabled={loading}
-              className={cn(
-                "flex h-9 w-9 items-center justify-center rounded-full transition-all focus:outline-none",
-                isDark
-                  ? "bg-[#1A2540] text-slate-300 hover:text-white border border-[rgba(255,255,255,0.06)]"
-                  : "bg-slate-100 text-slate-600 hover:text-slate-900 border border-[#ddd2ea]",
-                loading && "opacity-50 cursor-not-allowed"
-              )}
-            >
-              <RefreshIcon className={cn("h-5 w-5", loading && "animate-spin")} />
-            </button>
-          </div>
-
-          {loading && (
-            <div className="mb-4 text-center">
-              <span className={cn("text-xs tracking-wide animate-pulse", muted)}>
-                Checking for updates…
-              </span>
-            </div>
-          )}
-
-          {error && alerts.length === 0 ? (
-            <div className="text-center py-8 space-y-3">
-              <p className={cn("text-lg", muted)}>Couldn't load your alerts.</p>
-              <button
-                type="button"
-                onClick={onRefresh}
-                className={cn("rounded-full px-6 py-2 text-sm font-semibold transition-all", btnMain)}
-              >
-                Retry
-              </button>
-            </div>
-          ) : !loading && alerts.length === 0 ? (
-            <div className="text-center py-8 space-y-3">
-              <p className={cn("text-lg", muted)}>You aren't watching any searches yet.</p>
-              <button
-                type="button"
-                onClick={() => navigate("/search")}
-                className={cn("rounded-full px-6 py-2 text-sm font-semibold transition-all", btnMain)}
-              >
-                Search rides
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {alerts.map((alert) => {
-                const allRides = alertMatches[alert.date] || [];
-                const eligibleRides = allRides
-                  .filter((r) =>
-                    isRideEligibleForAlert(r, alert, uid, nowSeconds())
-                  )
-                  .sort((a, b) => a.departureAt.seconds - b.departureAt.seconds);
-
-                const currentUnreadSet = new Set(getUnreadRideIds(eligibleRides, alert));
-
-                return (
-                  <div
-                    key={alert.id}
-                    className={cn(
-                      "rounded-2xl p-4 md:p-5 border transition-all",
-                      isDark
-                        ? "border-[rgba(255,255,255,0.08)] bg-[#10172A]"
-                        : "border-[#e0d6ed] bg-white/70"
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-3 mb-3">
-                      <div className="min-w-0">
-                        <span className={cn("font-semibold text-base md:text-lg block", heading)}>
-                          {formatShortDate(alert.date)} · {alert.from || "Any"} to {alert.to || "Any"}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        aria-label="Stop watching this search"
-                        disabled={loading || deletingId === alert.id}
-                        onClick={() => handleDelete(alert.id)}
-                        className={cn(
-                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all",
-                          isDark
-                            ? "text-slate-400 hover:text-red-400 hover:bg-red-950/30"
-                            : "text-slate-500 hover:text-red-600 hover:bg-red-50",
-                          (loading || deletingId === alert.id) && "opacity-50 cursor-not-allowed"
-                        )}
-                      >
-                        <TrashIcon className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    {deleteErrorId === alert.id && (
-                      <p className="text-xs text-red-500 mb-2">
-                        Could not remove alert. Please try again.
-                      </p>
-                    )}
-
-                    {eligibleRides.length === 0 ? (
-                      <p className={cn("text-sm py-2", muted)}>Watching, nothing yet.</p>
-                    ) : (
-                      <div className="space-y-3 mt-3">
-                        {eligibleRides.map((ride) => {
-                          const isNew =
-                            currentUnreadSet.has(ride.id) ||
-                            Boolean(newIdsRef.current[alert.id]?.has(ride.id));
-                          return (
-                            <div key={ride.id} className="relative space-y-1">
-                              {isNew && (
-                                <div className="flex justify-end mb-1">
-                                  <span
-                                    className={cn(
-                                      "inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider",
-                                      newBadgeClass
-                                    )}
-                                  >
-                                    New
-                                  </span>
-                                </div>
-                              )}
-                              {renderRide(ride)}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN APP COMPONENT

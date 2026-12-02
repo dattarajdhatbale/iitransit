@@ -92,7 +92,7 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 
 **The view stays put.** The intro is pinned while it plays, which adds scroll distance below it. When the pin is added, removed or resized (Motion toggled, phone rotated), `scrollMapping.ts` moves the scroll position so the reader keeps looking at the same thing.
 
-**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `revealUtils.ts`, `timeUtils.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. `App.tsx` focuses on declarative SPA routing and UI state.
+**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `revealUtils.ts`, `timeUtils.ts`, `dates.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. `App.tsx` holds the app's state and routes; reusable UI lives in `components/` and `pages/`.
 
 ---
 
@@ -148,8 +148,14 @@ src/
   lazyWithReload.ts    Lazy loading that reloads once if a chunk is missing after a deploy
   installPrompt.ts     Captures the PWA install prompt from the first page loaded
   theme.ts             Shared light/dark theme helpers
-  App.tsx              UI layer — SPA routing, views, and event handlers
+  App.tsx              UI layer — app state, SPA routing, forms, and event handlers
+  constants.ts         Allowed email domain, locations, vehicle labels, page sizes
+  pages/
+    AlertsPage.tsx     Watched searches and their matching rides
   components/
+    RideCard.tsx       One ride: details, Show Contact, and the poster's seat and cancel controls
+    BackButton.tsx     The back button on every sub-page
+    ProtectedRoute.tsx Sends signed-out visitors to the sign-in page
     Avatar.tsx         User avatar with profile link and initials fallback
     Pagination.tsx     Numbered pagination
     icons.tsx          Custom SVG icon components
@@ -162,6 +168,7 @@ src/
     revealUtils.ts     Show Contact daily limit (10 reveals in 24 hours)
     profileUtils.ts    Phone sanitization, validation, and pagination helpers
     timeUtils.ts       Server clock offset sync via HTTP HEAD Date header
+    dates.ts           "Now", today's date, and ride date formats, from server-corrected time
     cn.ts              Tailwind class merger utility
   landing/
     LandingPage.tsx    The landing page: owns theme, Motion and scene state
