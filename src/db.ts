@@ -22,7 +22,6 @@
 
 import {
   collection,
-  addDoc,
   updateDoc,
   deleteDoc,
   doc,
@@ -32,10 +31,10 @@ import {
   deleteField,
   query,
   where,
-  orderBy,
   getDocs,
   Timestamp,
   increment,
+  writeBatch,
   type DocumentSnapshot,
 } from "firebase/firestore";
 
@@ -44,11 +43,17 @@ import type { Ride, NewRide, UserProfile } from "./types";
 export type { Ride, UserProfile } from "./types";
 import { buildAlertId, MAX_SEEN_IDS, type RideAlert } from "./utils/alertUtils";
 export type { RideAlert } from "./utils/alertUtils";
+import { nextRevealQuota, revealId } from "./utils/revealUtils";
 
 // The Firestore collection name. All rides live at /rides/{auto-id}
 const RIDES_COLLECTION = "rides";
 const USERS_COLLECTION = "users";
 const ALERTS_COLLECTION = "alerts";
+// Contact privacy: a ride's phone number lives in rideContacts/{rideId}, which only its poster,
+// or a student with a reveal record for that ride, may read (see firestore.rules).
+const RIDE_CONTACTS_COLLECTION = "rideContacts";
+const REVEALS_COLLECTION = "reveals";
+const REVEAL_QUOTA_COLLECTION = "revealQuota";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HELPER: convert an array of Firestore QueryDocumentSnapshots → Ride[]
@@ -76,14 +81,22 @@ export function buildDepartureTimestamp(date: string, time: string): Timestamp {
 // ─────────────────────────────────────────────────────────────────────────────
 // POST A RIDE
 //
-// Writes a new ride document to Firestore.
-// Returns the auto-generated Firestore document ID on success.
+// Writes the ride and, in the same batch, its phone number to rideContacts/{rideId}.
+// The ride itself carries no number, so searches never download anyone's contact.
+// Returns the new ride's id.
 //
 // Called from: App.tsx → handlePostRide()
 // ─────────────────────────────────────────────────────────────────────────────
-export async function postRide(ride: NewRide): Promise<string> {
-  const docRef = await addDoc(collection(db, RIDES_COLLECTION), ride);
-  return docRef.id;
+export async function postRide(ride: NewRide, contact: string): Promise<string> {
+  const rideRef = doc(collection(db, RIDES_COLLECTION));
+  const batch = writeBatch(db);
+  batch.set(rideRef, ride);
+  batch.set(doc(db, RIDE_CONTACTS_COLLECTION, rideRef.id), {
+    contact,
+    posterUid: ride.postedBy.uid,
+  });
+  await batch.commit();
+  return rideRef.id;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -99,30 +112,6 @@ export async function getRidesByDate(date: string): Promise<Ride[]> {
   const q = query(
     collection(db, RIDES_COLLECTION),
     where("date", "==", date)
-  );
-  const snapshot = await getDocs(q);
-  return ridesFromSnapshot(snapshot);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// GET ALL ACTIVE FUTURE RIDES  (used by the Search page)
-//
-// Fetches every ride where departureAt >= right now, ordered soonest first.
-// Status filtering ("active" only) and from/to/date filtering are done
-// client-side so we don't need any composite Firestore indexes.
-//
-// Called from: App.tsx → handleSearchRide()
-// ─────────────────────────────────────────────────────────────────────────────
-/**
- * @deprecated Use getRidesByDate(date) instead to avoid full collection scans and excessive read quotas.
- */
-export async function getActiveFutureRides(): Promise<Ride[]> {
-  // Only inequality filter here (">=") → no composite index needed.
-  // We order by the same field we filter on, also safe without an index.
-  const q = query(
-    collection(db, RIDES_COLLECTION),
-    where("departureAt", ">=", Timestamp.now()),
-    orderBy("departureAt", "asc"),
   );
   const snapshot = await getDocs(q);
   return ridesFromSnapshot(snapshot);
@@ -167,20 +156,6 @@ export async function cancelRide(rideId: string): Promise<void> {
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// TOGGLE AVAILABILITY  (full ↔ available, without cancelling the ride)
-//
-// The sharer can flip this flag if, say, their auto is now full, or if
-// someone dropped out and a seat opened up again.
-//
-// Called from: App.tsx → handleToggleAvailability()
-// ─────────────────────────────────────────────────────────────────────────────
-export async function setRideAvailability(
-  rideId:      string,
-  isAvailable: boolean,
-): Promise<void> {
-  await updateDoc(doc(db, RIDES_COLLECTION, rideId), { isAvailable });
-}
 export async function updateAvailableSeats(rideId: string, availableSeats: number): Promise<void> {
   const rideRef = doc(db, RIDES_COLLECTION, rideId);
   await updateDoc(rideRef, { availableSeats });
@@ -192,10 +167,74 @@ export async function getSharedRide(rideId: string): Promise<Ride | null> {
   return { id: snap.id, ...(snap.data() as Omit<Ride, "id">) };
 }
 
-export async function incrementContactClicks(rideId: string): Promise<void> {
-  await updateDoc(doc(db, RIDES_COLLECTION, rideId), {
-    contactClicks: increment(1),
-  });
+// ─────────────────────────────────────────────────────────────────────────────
+// SHOW CONTACT
+//
+// The poster reads their own number directly. Anyone else first records a reveal, in one batch:
+//   • reveals/{uid}_{rideId}   who revealed which ride, and when (one per student per ride)
+//   • rides/{rideId}           contactClicks + 1 (so it counts each student once)
+//   • revealQuota/{uid}        at most REVEALS_PER_DAY reveals in 24 hours
+// firestore.rules only lets a student read rideContacts/{rideId} once that reveal exists.
+// Revealing the same ride again later costs nothing and doesn't count again.
+//
+// Throws RevealLimitError when the student has used today's reveals.
+// Called from: App.tsx → handleRevealContact()
+// ─────────────────────────────────────────────────────────────────────────────
+export class RevealLimitError extends Error {
+  readonly resetAtMs: number;
+  constructor(resetAtMs: number) {
+    super("reveal-limit");
+    this.name = "RevealLimitError";
+    this.resetAtMs = resetAtMs;
+  }
+}
+
+export async function revealContact(ride: Ride, uid: string, nowMs: number): Promise<string> {
+  if (ride.postedBy.uid !== uid) {
+    const revealRef = doc(db, REVEALS_COLLECTION, revealId(uid, ride.id));
+    const existing = await getDoc(revealRef);
+    if (!existing.exists()) {
+      const quotaRef = doc(db, REVEAL_QUOTA_COLLECTION, uid);
+      const quotaSnap = await getDoc(quotaRef);
+      const quotaData = quotaSnap.exists() ? quotaSnap.data() : null;
+      const step = nextRevealQuota(
+        quotaData
+          ? {
+              windowStartMs: quotaData.windowStart instanceof Timestamp ? quotaData.windowStart.toMillis() : 0,
+              count: Number(quotaData.count ?? 0),
+            }
+          : null,
+        nowMs,
+      );
+      if (step.kind === "blocked") throw new RevealLimitError(step.resetAtMs);
+
+      const batch = writeBatch(db);
+      batch.set(revealRef, {
+        uid,
+        rideId: ride.id,
+        posterUid: ride.postedBy.uid,
+        revealedAt: serverTimestamp(),
+      });
+      batch.update(doc(db, RIDES_COLLECTION, ride.id), { contactClicks: increment(1) });
+      if (step.kind === "start") {
+        batch.set(quotaRef, { windowStart: serverTimestamp(), count: 1 });
+      } else {
+        batch.update(quotaRef, { count: increment(1) });
+      }
+      try {
+        await batch.commit();
+      } catch (err) {
+        // A double tap can record the reveal from the first tap; then this one may simply carry on.
+        const again = await getDoc(revealRef);
+        if (!again.exists()) throw err;
+      }
+    }
+  }
+
+  const contactSnap = await getDoc(doc(db, RIDE_CONTACTS_COLLECTION, ride.id));
+  const contact = contactSnap.exists() ? contactSnap.data()?.contact : undefined;
+  if (typeof contact !== "string") throw new Error("contact-missing");
+  return contact;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

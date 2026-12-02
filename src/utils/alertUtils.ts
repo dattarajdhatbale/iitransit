@@ -52,6 +52,28 @@ export function buildAlertId(uid: string, date: string, from: string, to: string
   return `${uid}_${date}_${locationKey(from)}_${locationKey(to)}`;
 }
 
+// A ride someone can still join: it has at least one free seat.
+export function hasFreeSeats(ride: Ride): boolean {
+  return (ride.availableSeats ?? 0) > 0;
+}
+
+// Whether a ride belongs in search results: active, not yet departed, with a free seat,
+// and on the searched route ("" means any place; campus spots count as one place).
+export function isSearchResult(
+  ride: Ride,
+  criteria: { from: string; to: string },
+  nowSeconds: number
+): boolean {
+  if (ride.status !== "active") return false;
+  if (ride.departureAt.seconds < nowSeconds) return false;
+  if (!hasFreeSeats(ride)) return false;
+  const from = criteria.from.trim();
+  if (from && !locationsMatch(from, ride.from)) return false;
+  const to = criteria.to.trim();
+  if (to && !locationsMatch(to, ride.to)) return false;
+  return true;
+}
+
 export function isRideEligibleForAlert(
   ride: Ride,
   alert: RideAlert,
@@ -61,7 +83,7 @@ export function isRideEligibleForAlert(
   if (ride.date !== alert.date) return false;
   if (ride.status !== "active") return false;
   if (ride.departureAt.seconds < nowSeconds) return false;
-  if ((ride.availableSeats ?? 0) <= 0 || ride.isAvailable === false) return false;
+  if (!hasFreeSeats(ride)) return false;
   if (ride.postedBy.uid === currentUid) return false;
 
   const alertFrom = alert.from.trim();

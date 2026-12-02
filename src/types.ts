@@ -33,8 +33,7 @@ import type { Timestamp } from "firebase/firestore";
 // vehicleType <select> in App.tsx's Post Ride form.
 export type VehicleType = "cab" | "auto" | "car" | "other";
 
-// A ride can be active (visible in search), cancelled (soft-deleted),
-// or full (sharer closed it but hasn't cancelled).
+// A ride is active (visible in search while it has free seats) or cancelled (soft-deleted).
 export type RideStatus = "active" | "cancelled";
 
 // The person who posted the ride — stored inside the ride document so we
@@ -71,13 +70,11 @@ export type Ride = {
 
   // Ride details
   vehicleType:   VehicleType;
-  // Inside your Ride and NewRide interfaces:
-  isAvailable?: boolean; // Now optional for legacy support
-  totalSeats?: number;
+  totalSeats?: number;      // optional only because the earliest test rides lacked it
   availableSeats?: number;
-  //isAvailable:   boolean;    // true = seats open; false = full/closed (sharer controls this)
   farePerPerson: number | null; // null → "contact to discuss"
-  contact:       string;     // WhatsApp / phone number shown to other logged-in users
+  // The phone number is NOT on the ride: it lives in rideContacts/{rideId}, read through
+  // db.ts → revealContact(). contactClicks counts each student who revealed it once.
   contactClicks?: number;
 
   // Optional free-text note from the sharer

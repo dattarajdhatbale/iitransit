@@ -30,11 +30,11 @@ import {
   getRidesByDate,
   getMyRides,
   cancelRide,
-  setRideAvailability,
   updateAvailableSeats,
   buildDepartureTimestamp,
   getSharedRide,
-  incrementContactClicks,
+  revealContact,
+  RevealLimitError,
   getUserProfile,
   saveUserContact,
   getUserAlerts,
@@ -62,7 +62,7 @@ import {
 import {
   COLLEGE_LOCATIONS,
   TRANSIT_LOCATIONS,
-  locationsMatch,
+  isSearchResult,
   MAX_ALERTS,
   MAX_SEEN_IDS,
   ALERT_COOLDOWN_MS,
@@ -72,6 +72,7 @@ import {
   type RideAlert,
 } from "./utils/alertUtils";
 import { syncTimeOffset, getTrueTime } from "./utils/timeUtils";
+import { REVEALS_PER_DAY } from "./utils/revealUtils";
 import type { Ride, VehicleType } from "./types";
 import { cn } from "./utils/cn";
 import {
@@ -107,15 +108,21 @@ const VEHICLE_LABELS: Record<VehicleType, string> = {
 // HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
 
+// "Now" comes from getTrueTime(), which corrects the phone's clock using the server's time,
+// so a phone with a wrong clock can't post in the past or see departed rides as upcoming.
+function nowSeconds(): number {
+  return Math.floor(getTrueTime() / 1000);
+}
+
 function getLocalDateISO() {
-  const now = new Date();
+  const now = new Date(getTrueTime());
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
     .toISOString()
     .slice(0, 10);
 }
 
 function getLocalTimeHHMM() {
-  return new Date().toTimeString().slice(0, 5);
+  return new Date(getTrueTime()).toTimeString().slice(0, 5);
 }
 
 // Format a Firestore Timestamp into a readable string like "15 Jun · 08:30".
@@ -165,35 +172,61 @@ function RideCard({
   dark,
   showActions = false,
   onCancel,
-  onToggleAvailability,
   onUpdateSeats,
   onShare,
   highlight,
-  onContactReveal,
+  onRevealContact,
 }: {
   ride: Ride;
   dark: boolean;
   showActions?: boolean;
   onCancel?: (id: string) => void;
-  onToggleAvailability?: (id: string, current: boolean) => void;
   onUpdateSeats?: (id: string, newSeats: number) => void;
   onShare?: (ride: Ride) => void;
   highlight?: boolean;
-  onContactReveal?: (ride: Ride) => void;
+  // Loads the ride's phone number (db.ts → revealContact). For other people's rides this records
+  // a reveal; the poster's own cards (showActions) load their number when shown.
+  onRevealContact?: (ride: Ride) => Promise<string>;
 }) {
-  const [showContact, setShowContact] = useState(false);
+  const [contact, setContact] = useState<string | null>(null);
+  const [contactLoading, setContactLoading] = useState(false);
+  const [contactError, setContactError] = useState("");
   const [isHighlighted, setIsHighlighted] = useState(false);
+
+  const loadContact = async () => {
+    if (!onRevealContact || contactLoading) return;
+    setContactLoading(true);
+    setContactError("");
+    try {
+      setContact(await onRevealContact(ride));
+    } catch (err) {
+      setContactError(
+        err instanceof RevealLimitError
+          ? `You've seen ${REVEALS_PER_DAY} numbers in the last 24 hours. Try again after ${new Date(
+              err.resetAtMs,
+            ).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}.`
+          : "Couldn't load the number. Please try again.",
+      );
+    } finally {
+      setContactLoading(false);
+    }
+  };
+
+  // The poster's own cards show their number straight away.
+  useEffect(() => {
+    if (showActions) void loadContact();
+  }, [showActions, ride.id]);
 
   useEffect(() => {
     if (highlight) setIsHighlighted(true);
   }, [highlight]);
 
-  const isPast = ride.departureAt.seconds < Timestamp.now().seconds;
+  const isPast = ride.departureAt.seconds < nowSeconds();
   const isCancelled = ride.status === "cancelled";
 
   // Availability badge
   const hasSeatData = ride.totalSeats !== undefined && ride.availableSeats !== undefined;
-  const derivedIsAvailable = hasSeatData ? ride.availableSeats! > 0 : ride.isAvailable;
+  const derivedIsAvailable = hasSeatData ? ride.availableSeats! > 0 : true;
 
   const availBadge = isCancelled
     ? { label: "Cancelled", cls: dark ? "bg-red-900/40 text-red-400" : "bg-red-100 text-red-700" }
@@ -254,17 +287,13 @@ function RideCard({
         <div className="flex items-center gap-3 flex-wrap">
           {showActions ? (
             <p className={cn("text-sm font-medium", dark ? "text-[#CBD5E1]" : "text-[#5a4f72]")}>
-              Contact: {ride.contact}
+              Contact: {contact ?? (contactLoading ? "…" : "—")}
             </p>
-          ) : !showContact ? (
+          ) : !contact ? (
             <button
               type="button"
-              onClick={() => {
-                setShowContact(true);
-                if (!showActions) {
-                  onContactReveal?.(ride);
-                }
-              }}
+              onClick={() => void loadContact()}
+              disabled={contactLoading}
               className={cn(
                 "rounded-full px-4 py-1.5 text-sm font-semibold transition-all",
                 dark
@@ -272,11 +301,11 @@ function RideCard({
                   : "bg-[#eee6f5] text-[#5a4f72] hover:bg-[#e0d4f0]",
               )}
             >
-              Show Contact
+              {contactLoading ? "Loading…" : "Show Contact"}
             </button>
           ) : (
             <a
-              href={`https://wa.me/91${ride.contact}?text=${encodeURIComponent(`Hi, I saw your ride on IITransit from ${ride.from} to ${ride.to} on ${ride.date}. Is it still available?`)}`}
+              href={`https://wa.me/91${contact}?text=${encodeURIComponent(`Hi, I saw your ride on IITransit from ${ride.from} to ${ride.to} on ${ride.date}. Is it still available?`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-full bg-green-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-green-500 transition-all"
@@ -312,10 +341,16 @@ function RideCard({
         )}
       </div>
 
+      {contactError && (
+        <p role="alert" className={cn("text-sm", dark ? "text-amber-300" : "text-amber-800")}>
+          {contactError}
+        </p>
+      )}
+
       {/* Action buttons — only shown on My Rides page */}
       {showActions && !isCancelled && !isPast && (
         <div className="flex gap-3 pt-2 flex-wrap items-center">
-          {hasSeatData ? (
+          {hasSeatData && (
             <div className="flex items-center gap-2 rounded-full border px-3 py-1.5" style={{ borderColor: dark ? 'rgba(255,255,255,0.1)' : '#ddd2ea' }}>
               <span className={cn("text-sm font-medium mr-1", dark ? "text-slate-300" : "text-[#5a4f72]")}>Seats:</span>
               <button
@@ -344,19 +379,6 @@ function RideCard({
                 +
               </button>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onToggleAvailability?.(ride.id, !!ride.isAvailable)}
-              className={cn(
-                "rounded-full px-5 py-2 text-sm font-semibold transition-all",
-                ride.isAvailable
-                  ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
-                  : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200",
-              )}
-            >
-              {ride.isAvailable ? "Mark as Full" : "Mark as Available"}
-            </button>
           )}
 
           <button
@@ -443,7 +465,7 @@ function AlertsPage({
     for (const alert of alerts) {
       const allRides = alertMatches[alert.date] || [];
       const eligibleRides = allRides.filter((r) =>
-        isRideEligibleForAlert(r, alert, uid, Math.floor(getTrueTime() / 1000))
+        isRideEligibleForAlert(r, alert, uid, nowSeconds())
       );
       const unread = getUnreadRideIds(eligibleRides, alert);
       if (unread.length === 0) continue;
@@ -544,7 +566,7 @@ function AlertsPage({
                 const allRides = alertMatches[alert.date] || [];
                 const eligibleRides = allRides
                   .filter((r) =>
-                    isRideEligibleForAlert(r, alert, uid, Math.floor(getTrueTime() / 1000))
+                    isRideEligibleForAlert(r, alert, uid, nowSeconds())
                   )
                   .sort((a, b) => a.departureAt.seconds - b.departureAt.seconds);
 
@@ -943,7 +965,7 @@ function App() {
         }
 
         const isCancelled = ride.status === "cancelled";
-        const isDeparted = ride.departureAt.seconds < Timestamp.now().seconds;
+        const isDeparted = ride.departureAt.seconds < nowSeconds();
 
         if (isCancelled || isDeparted) {
           setSharedRide(null);
@@ -1073,11 +1095,10 @@ function App() {
         totalSeats: totalSeatsVal,
         availableSeats: availableSeatsVal,
         farePerPerson: fareStr !== "" ? Number(fareStr) : null,
-        contact: contactVal,
         notes: notesVal,
         status: "active",
         createdAt: Timestamp.now(),
-      });
+      }, contactVal);
 
       if (saveContactVal && profileStatus === "ready" && !userProfile?.contact && CONTACT_REGEX.test(contactVal)) {
         const uid = currentUser.uid;
@@ -1147,16 +1168,11 @@ function App() {
 
     try {
       const ridesOnDate = await getRidesByDate(date);
-      const nowSeconds = Timestamp.now().seconds;
+      const now = nowSeconds();
 
+      // Active, not yet departed, with a free seat, on the searched route (same rule as alerts).
       const matches = ridesOnDate
-        .filter((r) => {
-          if (r.status !== "active") return false;
-          if (r.departureAt.seconds < nowSeconds) return false; // Exclude already departed rides for today
-          if (from && !locationsMatch(from, r.from)) return false;
-          if (to && !locationsMatch(to, r.to)) return false;
-          return true;
-        })
+        .filter((r) => isSearchResult(r, { from, to }, now))
         .sort((a, b) => a.departureAt.seconds - b.departureAt.seconds); // In-memory sort by departure time
 
       setSearchResults(matches);
@@ -1228,7 +1244,7 @@ function App() {
       const freshMatches = await fetchAlertsData(uid);
       const dateRides = (freshMatches ? freshMatches[created.date] : alertMatches[created.date]) || [];
       const hasEligible = dateRides.some((r) =>
-        isRideEligibleForAlert(r, created, uid, Math.floor(getTrueTime() / 1000))
+        isRideEligibleForAlert(r, created, uid, nowSeconds())
       );
       if (hasEligible) {
         setWatchMessage({ text: "A matching ride was just posted.", showLink: true });
@@ -1267,7 +1283,7 @@ function App() {
   const unreadAlertCount = useMemo(() => {
     const uid = currentUser?.uid;
     if (!uid) return 0;
-    const nowSec = Math.floor(getTrueTime() / 1000);
+    const nowSec = nowSeconds();
     let count = 0;
     for (const alert of alerts) {
       const eligibleRides = (alertMatches[alert.date] || []).filter((r) =>
@@ -1306,17 +1322,6 @@ function App() {
       );
     } catch {
       alert("Could not cancel. Please try again.");
-    }
-  };
-
-  const handleToggleAvailability = async (rideId: string, current: boolean) => {
-    try {
-      await setRideAvailability(rideId, !current);
-      setMyRides((prev) =>
-        prev.map((r) => (r.id === rideId ? { ...r, isAvailable: !current } : r)),
-      );
-    } catch {
-      alert("Could not update. Please try again.");
     }
   };
 
@@ -1359,15 +1364,15 @@ function App() {
     }
   };
 
-  const handleContactReveal = (ride: Ride) => {
-    if (ride.postedBy.uid === currentUser?.uid) return;
-    incrementContactClicks(ride.id).catch(() => {
-      // Silently fail — this is an analytics signal, not a critical op
-    });
+  // Show Contact: records a reveal (once per student per ride, at most REVEALS_PER_DAY a day)
+  // and returns the number. The poster gets their own number without a reveal.
+  const handleRevealContact = async (ride: Ride): Promise<string> => {
+    if (!currentUser) throw new Error("signed-out");
+    return revealContact(ride, currentUser.uid, getTrueTime());
   };
 
   const { nextRide, upcoming, history } = useMemo(
-    () => partitionRides(myRides, Timestamp.now().seconds),
+    () => partitionRides(myRides, nowSeconds()),
     [myRides]
   );
 
@@ -1460,7 +1465,7 @@ function App() {
               )}
             >
               <span>
-                Contact info viewed {n} {n === 1 ? "time" : "times"}. Mark as full to stop messages.
+                {n} {n === 1 ? "student has" : "students have"} viewed your number. Set seats to 0 when you're full to stop messages.
               </span>
               <button
                 type="button"
@@ -1480,10 +1485,9 @@ function App() {
           dark={isDark}
           showActions
           onCancel={handleCancelRide}
-          onToggleAvailability={handleToggleAvailability}
           onUpdateSeats={handleUpdateSeats}
           onShare={handleShareRide}
-          onContactReveal={handleContactReveal}
+          onRevealContact={handleRevealContact}
         />
       </div>
     );
@@ -1995,7 +1999,7 @@ function App() {
                       dark={isDark}
                       highlight={true}
                       onShare={handleShareRide}
-                      onContactReveal={handleContactReveal}
+                      onRevealContact={handleRevealContact}
                     />
                   </div>
                 )}
@@ -2220,7 +2224,7 @@ function App() {
                               ride={ride}
                               dark={isDark}
                               onShare={handleShareRide}
-                              onContactReveal={handleContactReveal}
+                              onRevealContact={handleRevealContact}
                             />
                           ))}
                           <Pagination
@@ -2438,9 +2442,9 @@ function App() {
                                   dark={isDark}
                                   showActions
                                   onCancel={handleCancelRide}
-                                  onToggleAvailability={handleToggleAvailability}
                                   onUpdateSeats={handleUpdateSeats}
                                   onShare={handleShareRide}
+                                  onRevealContact={handleRevealContact}
                                 />
                               ))}
                             </div>
@@ -2487,7 +2491,7 @@ function App() {
                     ride={ride}
                     dark={isDark}
                     onShare={handleShareRide}
-                    onContactReveal={handleContactReveal}
+                    onRevealContact={handleRevealContact}
                   />
                 )}
                 onDelete={handleDeleteAlert}
