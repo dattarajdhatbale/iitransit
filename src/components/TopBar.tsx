@@ -1,0 +1,81 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// src/components/TopBar.tsx
+//
+// The top bar: light/dark toggle on the left, IITransit in the centre, and on the right the
+// watched-searches bell (with its new-match count) and your avatar, or Sign in when signed out.
+// `wideOnly` hides it on phones, where sub-pages show only their back header.
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { Avatar } from "./Avatar";
+import { cn } from "../utils/cn";
+import { useApp } from "../app/AppContext";
+import { BellIcon, MoonIcon, SignInIcon, SunIcon } from "./ixIcons";
+
+export function TopBar({ wideOnly = false }: { wideOnly?: boolean }) {
+  const { isDark, setIsDark, currentUser, alerts, unreadAlertCount, navigate } = useApp();
+
+  return (
+    <header className={cn("ix-topbar", wideOnly && "ix-topbar--wide")}>
+      <div className="ix-toggle" role="group" aria-label="Theme">
+        <button
+          type="button"
+          className="is-sun"
+          aria-label="Light theme"
+          aria-pressed={!isDark}
+          onClick={() => setIsDark(false)}
+        >
+          <SunIcon />
+        </button>
+        <button type="button" aria-label="Dark theme" aria-pressed={isDark} onClick={() => setIsDark(true)}>
+          <MoonIcon />
+        </button>
+      </div>
+
+      <a
+        href="/app"
+        className="ix-wordmark"
+        onClick={(e) => {
+          e.preventDefault();
+          navigate("/app");
+        }}
+      >
+        IITransit
+      </a>
+
+      <div className="ix-topbar__right">
+        {currentUser ? (
+          <>
+            {alerts.length > 0 && (
+              <button
+                type="button"
+                className="ix-roundbtn"
+                aria-label={unreadAlertCount > 0 ? `Watched searches, ${unreadAlertCount} new` : "Watched searches"}
+                onClick={() => navigate("/alerts")}
+              >
+                <BellIcon />
+                {unreadAlertCount > 0 && (
+                  <span className="ix-badge" aria-hidden="true">
+                    {unreadAlertCount > 9 ? "9+" : unreadAlertCount}
+                  </span>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              className="ix-avatar-btn"
+              aria-label="Your profile and rides"
+              onClick={() => navigate("/profile")}
+            >
+              <Avatar photoURL={currentUser.photoURL} name={currentUser.displayName} email={currentUser.email} />
+            </button>
+          </>
+        ) : (
+          <button type="button" className="ix-btn ix-btn--primary" onClick={() => navigate("/auth")}>
+            <SignInIcon size={16} />
+            Sign in
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}

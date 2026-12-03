@@ -72,7 +72,7 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 
 **No custom backend & hardened security rules.** The app reads and writes directly to Firestore from the client, so `firestore.rules` is the real security layer, not the UI. It enforces `@iitbbs.ac.in` sign-in with a verified email; a new ride must carry the poster's own uid, email and name, use known places, a sensible date, seats and fare, and only the app's fields; afterwards the poster can only change the available seats or cancel.
 
-**Date-scoped queries for read quota optimization.** Instead of scanning the entire future rides collection, searches execute single-field equality queries on the `date` string (`getRidesByDate`) and filter upcoming departures in memory. This minimizes Firestore read consumption and requires zero manual composite indexes. A one-minute in-memory cache (`ttlCache.ts`) shares each date's rides between Search, Watch this search and Watched Searches, so the same rides aren't downloaded twice in a row; the Refresh buttons bypass it, and posting, cancelling or changing seats clears it.
+**Date-scoped queries for read quota optimization.** Instead of scanning the entire future rides collection, searches execute single-field equality queries on the `date` string (`getRidesByDate`) and filter upcoming departures in memory. This minimizes Firestore read consumption and requires zero manual composite indexes. Search and watched searches ask only for active rides at the searched transit hub on that date (`routeQuery.ts`), so a busy day's other routes aren't downloaded; if Firestore ever asked for an extra index, the query falls back to the whole date. A one-minute in-memory cache (`ttlCache.ts`) shares each date's rides between Search, Watch this search and Watched Searches, so the same rides aren't downloaded twice in a row; the Refresh buttons bypass it, and posting, cancelling or changing seats clears it.
 
 **Network time synchronization (clock skew compensation).** An internal utility (`timeUtils.ts`) pings the origin via a lightweight zero-cache `HEAD` request to read the server's authoritative `Date` header and compute client-to-server clock offset. Every "now" in the app uses it, so a phone with a wrong clock can't post in the past or misjudge which rides have departed.
 
@@ -92,7 +92,7 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 
 **The view stays put.** The intro is pinned while it plays, which adds scroll distance below it. When the pin is added, removed or resized (Motion toggled, phone rotated), `scrollMapping.ts` moves the scroll position so the reader keeps looking at the same thing.
 
-**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `revealUtils.ts`, `timeUtils.ts`, `dates.ts`, `ttlCache.ts`, `rideDisplay.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. App state and handlers live in `app/useAppState.tsx` and reach each page through `AppContext`; each screen is one file in `pages/`, reusable UI in `components/`, and `App.tsx` only wires up the routes.
+**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `revealUtils.ts`, `timeUtils.ts`, `dates.ts`, `ttlCache.ts`, `rideDisplay.ts`, `routeQuery.ts`, `pageWindow.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. App state and handlers live in `app/useAppState.tsx` and reach each page through `AppContext`; each screen is one file in `pages/`, reusable UI in `components/`, and `App.tsx` only wires up the routes.
 
 ---
 
@@ -162,7 +162,12 @@ src/
     AlertsPage.tsx     Watched searches and their matching rides
   components/
     RideCard.tsx       One ride: someone else's (Show contact), your upcoming ticket, or a past stub
-    BackButton.tsx     The back button on every sub-page
+    BackButton.tsx     The back button on pages not yet redesigned
+    PageHeader.tsx     Redesigned pages: back button and title
+    TopBar.tsx         Theme toggle, IITransit, the watched-searches bell and your avatar
+    RoutePicker.tsx    Campus place + transit hub tiles, with the swap button
+    DateField.tsx      Date/time field shown the Indian way; opens the phone's own picker
+    Pager.tsx          Page numbers for long lists
     ProtectedRoute.tsx Sends signed-out visitors to the sign-in page
     Avatar.tsx         User avatar with profile link and initials fallback
     Pagination.tsx     Numbered pagination
@@ -181,6 +186,8 @@ src/
     timeUtils.ts       Server clock offset sync via HTTP HEAD Date header
     ttlCache.ts        One-minute cache that stops the same rides being downloaded twice
     rideDisplay.ts     How a ride is shown: station codes, status, seats, fare split, Indian dates
+    routeQuery.ts      Which rides to fetch: only those at the searched transit hub
+    pageWindow.ts      Which page numbers to show
     dates.ts           "Now", today's date, and ride date formats, from server-corrected time
     cn.ts              Tailwind class merger utility
   landing/

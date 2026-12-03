@@ -1,23 +1,50 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/pages/SearchPage.tsx
 //
-// Search rides: the search form, results, shared-ride link, and watching a search.
-// State and handlers come from useApp() (src/app/useAppState.tsx).
+// Find a ride: the route picker and date, the results (6 a page), watching a search, the
+// "no rides" card, and a ride opened from a shared link.
+// State and handlers come from useApp() (src/app/useAppState.tsx). The form still submits
+// from / to / date fields to handleSearchRide, exactly as before the redesign.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { ChevronDownIcon, BellIcon } from "../components/icons";
-import {
-  COLLEGE_LOCATIONS,
-  TRANSIT_LOCATIONS,
-  buildAlertId,
-  MAX_ALERTS,
-} from "../utils/alertUtils";
-import { cn } from "../utils/cn";
-import { Pagination } from "../components/Pagination";
-import { formatShortDate } from "../utils/dates";
-import { BackButton } from "../components/BackButton";
+import { useEffect, useState } from "react";
+import { COLLEGE_LOCATIONS, TRANSIT_LOCATIONS, buildAlertId, MAX_ALERTS } from "../utils/alertUtils";
+import { formatRideDay, formatShortDate, placeInfo } from "../utils/rideDisplay";
 import { RideCard } from "../components/RideCard";
+import { TopBar } from "../components/TopBar";
+import { PageHeader } from "../components/PageHeader";
+import { RoutePicker, type CampusOption } from "../components/RoutePicker";
+import { DateField } from "../components/DateField";
+import { Pager } from "../components/Pager";
+import { BellIcon, PlusIcon, SearchIcon } from "../components/ixIcons";
+import { SEARCH_PAGE_SIZE } from "../constants";
 import { useApp } from "../app/AppContext";
+
+const CAMPUS_OPTIONS: CampusOption[] = [
+  { value: "", label: "Anywhere on campus" },
+  ...COLLEGE_LOCATIONS.map((l) => ({ value: l, label: l })),
+];
+
+// The station picked when the page opens. Chosen by name, not by list position.
+const DEFAULT_HUB: string =
+  TRANSIT_LOCATIONS.find((l) => l === "Khurda Road Junction Railway Station") ?? TRANSIT_LOCATIONS[0];
+
+// "Campus → KUR"
+function describeRoute(c: { from: string; to: string }): string {
+  const end = (place: string) => (place ? placeInfo(place).code : "Campus");
+  return `${end(c.from)} → ${end(c.to)}`;
+}
+
+// "Campus → KUR · Tomorrow"
+function describeSearch(c: { date: string; from: string; to: string }, todayISO: string): string {
+  return `${describeRoute(c)} · ${formatRideDay(c.date, todayISO)}`;
+}
+
+// "today", "tomorrow" or "Fri, 4 Dec", for use inside a sentence
+function dayInSentence(date: string, todayISO: string): string {
+  const day = formatRideDay(date, todayISO);
+  return day === "Today" || day === "Tomorrow" ? day.toLowerCase() : day;
+}
 
 export function SearchPage() {
   const {
@@ -25,17 +52,13 @@ export function SearchPage() {
     isDark,
     sharedRideError,
     sharedRide,
-    cardBg,
-    muted,
     handleShareRide,
     handleRevealContact,
-    heading,
     handleSearchRide,
     searchDate,
     todayISO,
     setSearchDate,
     isSearching,
-    btnMain,
     searchMessage,
     searchResults,
     emptySearch,
@@ -48,7 +71,6 @@ export function SearchPage() {
     alertsLoading,
     creatingAlert,
     handleEmptySearchPost,
-    btnCyan,
     watchMessage,
     searchCriteria,
     paginatedSearchResults,
@@ -57,249 +79,170 @@ export function SearchPage() {
     setSearchPage,
   } = useApp();
 
-  return (
-    <section className="mx-auto flex min-h-[85vh] w-full max-w-4xl animate-rise flex-col">
-      <BackButton onClick={() => navigate("/app")} dark={isDark} />
+  const [campus, setCampus] = useState("");
+  const [hub, setHub] = useState<string>(DEFAULT_HUB);
+  const [hubToCampus, setHubToCampus] = useState(false);
 
-      {/* ── Shared ride deep link result ── */}
+  // Start on today's date (the app clears the date each time this page opens).
+  useEffect(() => {
+    if (!searchDate) setSearchDate(todayISO);
+  }, [searchDate, todayISO, setSearchDate]);
+
+  const from = hubToCampus ? hub : campus;
+  const to = hubToCampus ? campus : hub;
+
+  // ── Watch this search: one button state for both the results and the "no rides" card ──
+  const watchTarget = searchCriteria ?? emptySearch;
+  const uid = currentUser?.uid ?? "";
+  const alertId = uid && watchTarget ? buildAlertId(uid, watchTarget.date, watchTarget.from, watchTarget.to) : "";
+  const isWatching = alerts.some((a) => a.id === alertId);
+  const capReached = !isWatching && alerts.length >= MAX_ALERTS;
+  let watchLabel = "Watch this search";
+  let watchDisabled = false;
+  let onWatch: () => void = handleWatchSearch;
+  if (!alertsLoaded && alertsError) {
+    watchLabel = "Couldn't load. Tap to retry";
+    onWatch = () => {
+      if (uid) void fetchAlertsData(uid);
+    };
+  } else if (!alertsLoaded || alertsLoading) {
+    watchLabel = "Loading…";
+    watchDisabled = true;
+  } else if (isWatching) {
+    watchLabel = "Watching ✓";
+    watchDisabled = true;
+  } else if (capReached) {
+    watchDisabled = true;
+  } else if (creatingAlert) {
+    watchLabel = "Saving…";
+    watchDisabled = true;
+  }
+
+  const watchNotes = (
+    <>
+      {capReached && (
+        <p className="ix-hint">You can watch up to {MAX_ALERTS} searches. Remove one on the Watched searches page.</p>
+      )}
+      {watchMessage &&
+        (watchMessage.text.startsWith("Could not save") ? (
+          <p role="alert" className="ix-error">
+            {watchMessage.text}
+          </p>
+        ) : (
+          <p className="ix-msg" role="status">
+            {watchMessage.text}{" "}
+            {watchMessage.showLink && (
+              <button type="button" className="ix-link" onClick={() => navigate("/alerts")}>
+                See it on Watched searches →
+              </button>
+            )}
+          </p>
+        ))}
+    </>
+  );
+
+  const hasResults = searchResults.length > 0;
+  const showEmpty = !hasResults && emptySearch !== null;
+  const showError = !hasResults && emptySearch === null && Boolean(searchMessage) && !isSearching;
+  const start = (safeSearchPage - 1) * SEARCH_PAGE_SIZE + 1;
+  const end = Math.min(safeSearchPage * SEARCH_PAGE_SIZE, searchResults.length);
+
+  return (
+    <section className="ix-page animate-rise">
+      <TopBar wideOnly />
+      <PageHeader title="Find a ride" onBack={() => navigate("/app")} />
+
       {sharedRideError && (
-        <div className={cn("mx-auto w-full max-w-2xl mb-4 rounded-xl px-4 py-3 text-sm font-medium",
-          isDark
-            ? "bg-red-900/40 text-red-300 border border-red-700/40"
-            : "bg-red-50 text-red-700 border border-red-200")}>
+        <p role="alert" className="ix-error">
           {sharedRideError}
-        </div>
+        </p>
       )}
 
       {sharedRide && (
-        <div className={cn("mx-auto w-full max-w-2xl mb-6 rounded-3xl p-6 shadow-xl", cardBg)}>
-          <p className={cn("mb-3 text-xs font-semibold uppercase tracking-widest", muted)}>
-            Shared Ride
-          </p>
+        <section className="ix-shared" aria-label="Shared ride">
+          <h2 className="ix-section-label">SHARED WITH YOU</h2>
           <RideCard
             ride={sharedRide}
             dark={isDark}
-            highlight={true}
+            highlight
             onShare={handleShareRide}
             onRevealContact={handleRevealContact}
           />
-        </div>
+          <p className="ix-hint">Looking for a different ride? Search below.</p>
+        </section>
       )}
 
-      <div className={cn("mx-auto w-full max-w-2xl rounded-3xl p-8 shadow-xl md:p-10", cardBg)}>
-        <h2 className={cn("mb-7 text-center text-3xl md:text-4xl font-bold", heading)}>Search Rides</h2>
-
-        <form className="space-y-4" onSubmit={handleSearchRide}>
-          <div className="relative w-full">
-            <select name="from" defaultValue="" className="field-input !pr-12 appearance-none w-full">
-              <option value="">Any departure location</option>
-              <optgroup label="Campus">
-                {COLLEGE_LOCATIONS.map((l) => <option key={l} value={l}>{l}</option>)}
-              </optgroup>
-              <optgroup label="Transit Hubs">
-                {TRANSIT_LOCATIONS.map((l) => <option key={l} value={l}>{l}</option>)}
-              </optgroup>
-            </select>
-            <ChevronDownIcon className="absolute right-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 pointer-events-none" />
+      <div className="ix-search-layout">
+        <form className="ix-panel" onSubmit={handleSearchRide} aria-label="Search rides">
+          <RoutePicker
+            idPrefix="search"
+            campusOptions={CAMPUS_OPTIONS}
+            campus={campus}
+            onCampusChange={setCampus}
+            hub={hub}
+            onHubChange={setHub}
+            hubToCampus={hubToCampus}
+            onSwap={() => setHubToCampus((v) => !v)}
+          />
+          <input type="hidden" name="from" value={from} />
+          <input type="hidden" name="to" value={to} />
+          <div className="ix-indent">
+            <span aria-hidden="true" />
+            <DateField label="DATE" name="date" value={searchDate} min={todayISO} onChange={setSearchDate} required />
           </div>
-          <div className="relative w-full">
-            <select name="to" defaultValue="" className="field-input !pr-12 appearance-none w-full">
-              <option value="">Any destination</option>
-              <optgroup label="Campus">
-                {COLLEGE_LOCATIONS.map((l) => <option key={l} value={l}>{l}</option>)}
-              </optgroup>
-              <optgroup label="Transit Hubs">
-                {TRANSIT_LOCATIONS.map((l) => <option key={l} value={l}>{l}</option>)}
-              </optgroup>
-            </select>
-            <ChevronDownIcon className="absolute right-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 pointer-events-none" />
-          </div>
-          <div className="relative w-full field-input flex items-center justify-start overflow-hidden focus-within:ring-2 focus-within:ring-[#8B5CF6]/50">
-            <span className={searchDate ? "text-current" : "text-slate-400 pointer-events-none"}>
-              {searchDate || "Travel Date"}
-            </span>
-            <input
-              name="date"
-              type="date"
-              min={todayISO}
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-              onClick={(e) => {
-                try {
-                  e.currentTarget.showPicker();
-                } catch {
-                  // Ignore unsupported browsers
-                }
-              }}
-              onChange={(e) => setSearchDate(e.target.value)}
-              required
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={isSearching}
-            className={cn("w-full rounded-full px-7 py-4 text-xl font-semibold transition-all hover:-translate-y-0.5",
-              btnMain, isSearching && "opacity-60 cursor-not-allowed")}
-          >
-            {isSearching ? "Searching…" : "Search"}
+          <button type="submit" className="ix-btn ix-btn--primary ix-btn--block" disabled={isSearching}>
+            <SearchIcon />
+            {isSearching ? "Searching…" : "Search rides"}
           </button>
         </form>
 
-        {searchMessage && searchResults.length === 0 && (
-          <div className="mt-6 text-center space-y-3">
-            {emptySearch !== null ? (
-              <div className="space-y-1">
-                <p className={cn("text-lg font-medium", heading)}>No rides found</p>
-                <p className={cn("text-sm text-slate-500 dark:text-slate-400", isDark ? "text-slate-400" : "text-slate-500")}>
-                  Try adjusting your filters or post a ride.
-                </p>
-              </div>
-            ) : (
-              <p className={cn("text-xl", muted)}>{searchMessage}</p>
-            )}
-            {emptySearch !== null && (() => {
-              const uid = currentUser?.uid ?? "";
-              const currentAlertId = uid && emptySearch ? buildAlertId(uid, emptySearch.date, emptySearch.from, emptySearch.to) : "";
-              const isWatching = alerts.some((a) => a.id === currentAlertId);
-              const isCapReached = !isWatching && alerts.length >= MAX_ALERTS;
+        <section className="ix-results" aria-label="Results" aria-busy={isSearching}>
+          {isSearching && (
+            <p className="ix-hint" role="status">
+              Searching…
+            </p>
+          )}
 
-              let watchBtnLabel = "Watch this search";
-              let watchBtnDisabled = false;
-              let onWatchClick: () => void = handleWatchSearch;
+          {showError && (
+            <p role="alert" className="ix-error">
+              {searchMessage}
+            </p>
+          )}
 
-              if (!alertsLoaded && alertsError) {
-                watchBtnLabel = "Couldn't load, tap to retry";
-                watchBtnDisabled = false;
-                onWatchClick = () => { if (uid) void fetchAlertsData(uid); };
-              } else if (!alertsLoaded || alertsLoading) {
-                watchBtnLabel = "Loading...";
-                watchBtnDisabled = true;
-              } else if (isWatching) {
-                watchBtnLabel = "Watching ✓";
-                watchBtnDisabled = true;
-              } else if (isCapReached) {
-                watchBtnLabel = "Watch this search";
-                watchBtnDisabled = true;
-              } else if (creatingAlert) {
-                watchBtnLabel = "Saving...";
-                watchBtnDisabled = true;
-              } else {
-                watchBtnLabel = "Watch this search";
-                watchBtnDisabled = false;
-                onWatchClick = handleWatchSearch;
-              }
+          {!isSearching && !hasResults && !showEmpty && !showError && (
+            <p className="ix-hint">Pick where you’re going and the date, then tap Search rides.</p>
+          )}
 
-              return (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onClick={handleEmptySearchPost}
-                      className={cn("rounded-full px-6 py-2 text-sm font-semibold transition-all", btnMain)}
-                    >
-                      Post a ride for {formatShortDate(emptySearch.date)}
-                    </button>
-                    {Boolean(emptySearch.date) && (
-                      <button
-                        type="button"
-                        disabled={watchBtnDisabled}
-                        onClick={onWatchClick}
-                        className={cn(
-                          "rounded-full px-6 py-2 text-sm font-semibold transition-all",
-                          btnCyan,
-                          watchBtnDisabled && "opacity-60 cursor-not-allowed"
-                        )}
-                      >
-                        {watchBtnLabel}
-                      </button>
-                    )}
-                  </div>
-                  {isCapReached && (
-                    <p className={cn("text-xs", muted)}>
-                      You can watch up to 5 searches. Remove one on the alerts page.
-                    </p>
-                  )}
-                  {watchMessage && (
-                    <div className="space-y-1 text-sm">
-                      <p className={cn(isDark ? "text-slate-300" : "text-slate-700")}>
-                        {watchMessage.text}
-                      </p>
-                      {watchMessage.showLink && (
-                        <button
-                          type="button"
-                          onClick={() => navigate("/alerts")}
-                          className={cn(
-                            "font-semibold underline underline-offset-2 transition-colors",
-                            isDark ? "text-cyan-400 hover:text-cyan-300" : "text-cyan-700 hover:text-cyan-800"
-                          )}
-                        >
-                          View on alerts page →
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
-        )}
-
-        {searchResults.length > 0 && (() => {
-          const uid = currentUser?.uid ?? "";
-          const activeCriteria = searchCriteria ?? emptySearch;
-          const currentAlertId = uid && activeCriteria ? buildAlertId(uid, activeCriteria.date, activeCriteria.from, activeCriteria.to) : "";
-          const isWatching = alerts.some((a) => a.id === currentAlertId);
-          const isCapReached = !isWatching && alerts.length >= MAX_ALERTS;
-          const watchBtnDisabled = !alertsLoaded || alertsLoading || isWatching || isCapReached || creatingAlert;
-
-          return (
-            <div className="mt-6">
-              <div className="mb-3 flex flex-wrap items-center gap-2 px-1 text-sm">
-                <span className={cn("font-medium", isDark ? "text-slate-400" : "text-slate-600")}>
-                  {searchResults.length} {searchResults.length === 1 ? "ride" : "rides"} found
-                </span>
-                <span aria-hidden="true" className={isDark ? "text-slate-600" : "text-slate-300"}>
-                  ·
-                </span>
-                {isWatching ? (
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1 font-medium cursor-default",
-                      isDark ? "text-emerald-400" : "text-emerald-600"
-                    )}
-                  >
-                    ✓ Watching
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={watchBtnDisabled}
-                    onClick={handleWatchSearch}
-                    title={isCapReached ? "You can watch up to 5 searches. Remove one on the alerts page." : undefined}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 font-medium transition-colors",
-                      isDark ? "text-cyan-400 hover:text-cyan-300" : "text-cyan-700 hover:text-cyan-600",
-                      watchBtnDisabled && "opacity-50 cursor-not-allowed"
-                    )}
-                  >
-                    <BellIcon className="h-3.5 w-3.5 shrink-0" />
-                    {creatingAlert ? "Saving..." : "Watch this search"}
-                  </button>
-                )}
+          {hasResults && searchCriteria && (
+            <>
+              <div className="ix-results__head">
+                <h2>
+                  {searchResults.length} {searchResults.length === 1 ? "ride" : "rides"}
+                </h2>
+                <span className="ix-results__sub">{describeSearch(searchCriteria, todayISO)}</span>
               </div>
 
-              {watchMessage && !watchMessage.showLink && watchMessage.text.includes("Could not save") && (
-                <p className="mb-3 px-1 text-xs text-red-500">
-                  {watchMessage.text}
+              <div className="ix-watch">
+                <span className="ix-watch__icon" aria-hidden="true">
+                  <BellIcon size={17} />
+                </span>
+                <p className="ix-watch__text">
+                  {isWatching
+                    ? "You’re watching this search. New rides show up on the bell."
+                    : "Get notified when a new ride matches this search."}
                 </p>
-              )}
-              {isCapReached && !isWatching && (
-                <p className={cn("mb-3 px-1 text-xs", muted)}>
-                  You can watch up to 5 searches. Remove one on the alerts page.
-                </p>
-              )}
+                <button type="button" className="ix-btn ix-btn--outline" disabled={watchDisabled} onClick={onWatch}>
+                  {watchLabel}
+                </button>
+              </div>
+              {watchNotes}
 
-              <div className="space-y-4">
+              {totalSearchPages > 1 && (
+                <p className="ix-hint">
+                  Showing {start}–{end} of {searchResults.length}
+                </p>
+              )}
+              <div className="ix-cards">
                 {paginatedSearchResults.map((ride) => (
                   <RideCard
                     key={ride.id}
@@ -309,16 +252,35 @@ export function SearchPage() {
                     onRevealContact={handleRevealContact}
                   />
                 ))}
-                <Pagination
-                  currentPage={safeSearchPage}
-                  totalPages={totalSearchPages}
-                  onPageChange={setSearchPage}
-                  isDark={isDark}
-                />
               </div>
+              <Pager current={safeSearchPage} total={totalSearchPages} onChange={setSearchPage} />
+            </>
+          )}
+
+          {showEmpty && emptySearch && (
+            <div className="ix-empty">
+              <span className="ix-empty__icon" aria-hidden="true">
+                <SearchIcon size={22} />
+              </span>
+              <h2>No rides found</h2>
+              <p>
+                No one has posted {describeRoute(emptySearch)} for {dayInSentence(emptySearch.date, todayISO)} yet.
+                Post it yourself, or watch it and we’ll show you when someone does.
+              </p>
+              <div className="ix-empty__actions">
+                <button type="button" className="ix-btn ix-btn--primary" onClick={handleEmptySearchPost}>
+                  <PlusIcon />
+                  Post a ride for {formatShortDate(emptySearch.date, todayISO)}
+                </button>
+                <button type="button" className="ix-btn ix-btn--outline" disabled={watchDisabled} onClick={onWatch}>
+                  <BellIcon size={16} />
+                  {watchLabel}
+                </button>
+              </div>
+              {watchNotes}
             </div>
-          );
-        })()}
+          )}
+        </section>
       </div>
     </section>
   );

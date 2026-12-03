@@ -320,6 +320,7 @@ html.dark-mode {
   align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
+  margin-top: auto; /* cards side by side line up their buttons */
 }
 .ix-ride__contact { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .ix-revealed { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
@@ -532,3 +533,502 @@ html.dark-mode {
   .ix-ticket__main, .ix-ticket__stub { padding-left: 14px; padding-right: 14px; }
   .ix-place__code { font-size: 20px; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Pages, header and forms (D2 onwards)
+═══════════════════════════════════════════════════════════════════════════ */
+
+html.dark-mode { color-scheme: dark; }
+
+/* The background behind every app page. */
+.ix-app {
+  background: var(--ix-bg);
+  color: var(--ix-ink);
+  font-family: var(--ix-font);
+}
+
+.ix-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  color: var(--ix-ink);
+  font-family: var(--ix-font);
+}
+
+/* ── Top bar: theme toggle · IITransit · bell and avatar ─────────────────── */
+.ix-topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+}
+/* On sub-pages the top bar shows only on wide screens; phones get the back header alone. */
+.ix-topbar--wide { display: none; }
+@media (min-width: 900px) {
+  .ix-topbar--wide { display: grid; }
+}
+.ix-toggle {
+  justify-self: start;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--ix-track);
+}
+.ix-toggle button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ix-quiet);
+  cursor: pointer;
+}
+.ix-toggle button[aria-pressed="true"] {
+  background: var(--ix-card);
+  color: var(--ix-ink);
+  box-shadow: 0 1px 3px rgba(30, 26, 77, 0.2);
+}
+.ix-toggle button.is-sun[aria-pressed="true"] { color: #D97706; }
+html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box-shadow: none; }
+.ix-wordmark {
+  font-family: var(--ix-brand);
+  font-weight: 700;
+  font-size: 27px;
+  letter-spacing: -0.03em;
+  color: var(--ix-ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+@media (min-width: 900px) {
+  .ix-wordmark { font-size: 34px; }
+}
+.ix-topbar__right {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ix-roundbtn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--ix-line);
+  background: var(--ix-card);
+  color: var(--ix-ink);
+  cursor: pointer;
+  text-decoration: none;
+}
+.ix-roundbtn:hover { background: var(--ix-track); }
+.ix-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 2px solid var(--ix-bg);
+  background: #C2410C;
+  color: #FFFFFF;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+.ix-avatar-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+.ix-avatar-btn > * { width: 44px; height: 44px; }
+
+/* ── Back header: ← Title ────────────────────────────────────────────────── */
+.ix-pagehead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ix-pagehead h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--ix-head);
+  font-weight: 650;
+  font-size: 24px;
+  line-height: 44px;
+  letter-spacing: -0.02em;
+  color: var(--ix-ink);
+}
+@media (min-width: 900px) {
+  .ix-pagehead { gap: 14px; }
+  .ix-pagehead h1 { font-size: 30px; }
+}
+
+.ix-roundbtn:focus-visible,
+.ix-avatar-btn:focus-visible,
+.ix-toggle button:focus-visible,
+.ix-wordmark:focus-visible,
+.ix-hubtile:focus-visible,
+.ix-swap:focus-visible,
+.ix-pager button:focus-visible,
+.ix-link:focus-visible {
+  outline: 2px solid var(--ix-focus);
+  outline-offset: 2px;
+}
+
+/* ── Panels, labels, messages ────────────────────────────────────────────── */
+.ix-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  padding: 18px 16px;
+  border-radius: 20px;
+  background: var(--ix-card);
+  box-shadow: var(--ix-shadow);
+}
+@media (min-width: 900px) {
+  .ix-panel { padding: 22px 20px; border-radius: 22px; }
+}
+.ix-section-label {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--ix-quiet);
+}
+.ix-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ix-quiet); }
+.ix-msg {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ix-track);
+  color: var(--ix-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ix-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ix-ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ix-btn--block { width: 100%; min-height: 52px; font-size: 15.5px; border-radius: 14px; }
+
+/* ── A field: small label over a value, the whole box tappable ───────────── */
+.ix-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: 58px;
+  padding: 0 40px 0 14px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1.5px solid var(--ix-field-line);
+  background: var(--ix-field);
+  color: var(--ix-ink);
+  cursor: pointer;
+}
+.ix-field:focus-within { border-color: var(--ix-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ix-focus) 22%, transparent); }
+.ix-field__label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--ix-quiet);
+}
+.ix-field__value {
+  font-size: 15.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ix-field__value.is-empty { color: var(--ix-quiet); font-weight: 500; }
+.ix-field__value--mono { font-family: var(--ix-mono); font-weight: 700; font-size: 16px; }
+.ix-field__icon {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  color: var(--ix-quiet);
+  pointer-events: none;
+}
+/* The phone's own date/time picker, invisible, covering the field so a tap opens it. */
+.ix-field__native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px; /* stops iOS zooming in on focus */
+}
+.ix-select {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ix-ink);
+  font-family: var(--ix-font);
+  font-size: 16px;
+  font-weight: 600;
+  appearance: none;
+  -webkit-appearance: none;
+  outline: none;
+  cursor: pointer;
+}
+.ix-select option { color: initial; }
+
+/* ── Route picker: a campus place and a transit hub, with a swap button ─── */
+.ix-rp { display: flex; flex-direction: column; gap: 14px; }
+.ix-rp__row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.ix-rp__rail { position: relative; align-self: stretch; }
+.ix-rp__marker {
+  position: absolute;
+  top: 23px;
+  left: 7px;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border-radius: 999px;
+}
+.ix-rp__marker--start { border: 2.5px solid var(--ix-ink); background: transparent; }
+.ix-rp__marker--end { border: none; background: var(--ix-ink); }
+.ix-rp__marker--hub { background: var(--hub); border: none; }
+.ix-rp__marker--hub.ix-rp__marker--start { background: transparent; border: 2.5px solid var(--hub); }
+/* The dotted line runs from this row's marker down to the next row's marker. */
+.ix-rp__line {
+  position: absolute;
+  left: 12px;
+  top: 37px;
+  bottom: -35px;
+  border-left: 2px dotted var(--ix-quiet);
+}
+.ix-swap {
+  position: absolute;
+  left: -5px;
+  bottom: -25px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--ix-field-line);
+  background: var(--ix-card);
+  color: var(--ix-ink);
+  cursor: pointer;
+}
+.ix-swap:hover { background: var(--ix-track); }
+.ix-rp__hub { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ix-hubfield {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 58px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1.5px solid var(--hub);
+  background: var(--hub-bg);
+  color: var(--ix-ink);
+}
+.ix-hubfield__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ix-hubfield__name {
+  font-size: 15.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ix-hubfield__code { flex: none; font-family: var(--ix-mono); font-weight: 700; font-size: 14px; color: var(--hub); }
+.ix-hubtiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ix-hubtile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  height: 58px;
+  padding: 6px 2px;
+  border-radius: 12px;
+  border: 1.5px solid var(--ix-field-line);
+  background: var(--ix-field);
+  color: var(--hub);
+  cursor: pointer;
+  font-family: var(--ix-mono);
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.ix-hubtile[aria-pressed="true"] { border-color: var(--hub); background: var(--hub-bg); }
+.ix-hubtile:hover { border-color: var(--hub); }
+@media (min-width: 900px) {
+  .ix-hubtile { height: 62px; }
+}
+/* A field that lines up with the route fields (under the marker column). */
+.ix-indent { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; }
+
+/* ── Find a ride ─────────────────────────────────────────────────────────── */
+.ix-search-layout { display: flex; flex-direction: column; gap: 22px; }
+@media (min-width: 960px) {
+  .ix-search-layout {
+    display: grid;
+    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+  /* The search form stays in view while you scroll a long list of results. */
+  .ix-search-layout > form { position: sticky; top: 24px; }
+}
+.ix-results { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ix-results__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.ix-results__head h2 {
+  margin: 0;
+  font-family: var(--ix-head);
+  font-weight: 650;
+  font-size: 21px;
+  color: var(--ix-ink);
+}
+@media (min-width: 900px) {
+  .ix-results__head h2 { font-size: 24px; }
+}
+.ix-results__sub { font-size: 13.5px; color: var(--ix-quiet); }
+.ix-cards { display: flex; flex-direction: column; gap: 16px; }
+@media (min-width: 960px) {
+  .ix-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; align-items: stretch; }
+}
+.ix-shared { display: flex; flex-direction: column; gap: 12px; }
+@media (min-width: 960px) {
+  .ix-shared > .ix-ride { max-width: 560px; }
+}
+
+.ix-watch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1.5px dashed var(--ix-field-line);
+}
+.ix-watch__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--ix-track);
+  color: var(--ix-ink);
+}
+.ix-watch__text { flex: 1 1 160px; margin: 0; font-size: 13px; line-height: 1.4; color: var(--ix-text); }
+.ix-watch .ix-btn { flex: none; }
+
+.ix-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 18px 22px;
+  border-radius: 20px;
+  background: var(--ix-card);
+  box-shadow: var(--ix-shadow);
+  text-align: center;
+}
+.ix-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  background: var(--ix-track);
+  color: var(--ix-quiet);
+}
+.ix-empty h2 {
+  margin: 0;
+  font-family: var(--ix-head);
+  font-weight: 650;
+  font-size: 18px;
+  color: var(--ix-ink);
+}
+.ix-empty p { margin: 0; max-width: 300px; font-size: 13.5px; line-height: 1.45; color: var(--ix-text); }
+.ix-empty__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 340px;
+  padding-top: 10px;
+}
+.ix-empty__actions .ix-btn { min-height: 48px; border-radius: 14px; font-size: 14.5px; }
+
+/* ── Page numbers ────────────────────────────────────────────────────────── */
+.ix-pager { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
+.ix-pager button {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid var(--ix-line);
+  background: var(--ix-card);
+  color: var(--ix-ink);
+  font-family: var(--ix-mono);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ix-pager button[aria-current="page"] { background: var(--ix-ink); border-color: var(--ix-ink); color: var(--ix-bg); }
+.ix-pager button:disabled { opacity: 0.4; cursor: not-allowed; }
+.ix-pager__gap { min-width: 20px; text-align: center; color: var(--ix-quiet); }

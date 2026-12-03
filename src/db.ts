@@ -45,6 +45,7 @@ import { buildAlertId, MAX_SEEN_IDS, type RideAlert } from "./utils/alertUtils";
 export type { RideAlert } from "./utils/alertUtils";
 import { nextRevealQuota, revealId } from "./utils/revealUtils";
 import { TtlCache, type CacheOptions } from "./utils/ttlCache";
+import { routeCacheKey, type RouteKey } from "./utils/routeQuery";
 
 // The Firestore collection name. All rides live at /rides/{auto-id}
 const RIDES_COLLECTION = "rides";
@@ -158,8 +159,40 @@ const RIDE_CACHE_TTL_MS = 60 * 1000;
 const ridesByDateCache = new TtlCache<Ride[]>(RIDE_CACHE_TTL_MS);
 const myRidesCache = new TtlCache<Ride[]>(RIDE_CACHE_TTL_MS);
 
-export function getRidesByDateCached(date: string, options?: CacheOptions): Promise<Ride[]> {
-  return ridesByDateCache.get(date, () => getRidesByDate(date), options);
+// ─────────────────────────────────────────────────────────────────────────────
+// RIDES FOR ONE ROUTE
+//
+// Search and watched searches always have a transit hub at one end, so they ask only for active
+// rides that start or end at that hub on that date, not every ride on the date. Equality filters
+// alone need no composite index; if Firestore ever asks for one anyway, this falls back to the
+// whole date (still correct, only more reads) and says so in the console.
+// ─────────────────────────────────────────────────────────────────────────────
+async function getRidesForRoute(date: string, route: RouteKey | null): Promise<Ride[]> {
+  if (!route) return getRidesByDate(date);
+  const q = query(
+    collection(db, RIDES_COLLECTION),
+    where("date", "==", date),
+    where(route.field, "==", route.hub),
+    where("status", "==", "active"),
+  );
+  try {
+    const snapshot = await getDocs(q);
+    return ridesFromSnapshot(snapshot);
+  } catch (err) {
+    if ((err as { code?: string })?.code === "failed-precondition") {
+      console.warn("[IITransit] The route query needs a Firestore index; searching the whole date instead.", err);
+      return getRidesByDate(date);
+    }
+    throw err;
+  }
+}
+
+export function getRidesForRouteCached(
+  date: string,
+  route: RouteKey | null,
+  options?: CacheOptions,
+): Promise<Ride[]> {
+  return ridesByDateCache.get(routeCacheKey(date, route), () => getRidesForRoute(date, route), options);
 }
 
 export function getMyRidesCached(uid: string, options?: CacheOptions): Promise<Ride[]> {

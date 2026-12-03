@@ -18,7 +18,7 @@ import { Timestamp } from "firebase/firestore";
 import { auth } from "../firebase";
 import {
   postRide,
-  getRidesByDateCached,
+  getRidesForRouteCached,
   getMyRidesCached,
   cancelRide,
   updateAvailableSeats,
@@ -43,6 +43,7 @@ import {
   getUnreadRideIds,
   type RideAlert,
 } from "../utils/alertUtils";
+import { routeCacheKey, routeKeyFor, type RouteKey } from "../utils/routeQuery";
 import { syncTimeOffset, getTrueTime } from "../utils/timeUtils";
 import type { Ride, VehicleType } from "../types";
 import { CONTACT_REGEX, partitionRides, paginate } from "../utils/profileUtils";
@@ -176,14 +177,27 @@ export function useAppState() {
         return {};
       }
 
-      const distinctDates = Array.from(new Set(validAlerts.map((a) => a.date)));
-      const ridesByDate = await Promise.all(distinctDates.map((d) => getRidesByDateCached(d, options)));
+      // One request per date and hub end (two watched searches to the same station share it).
+      // Matches stay grouped by date; the Watched searches page filters them per search.
+      const requests = new Map<string, { date: string; route: RouteKey | null }>();
+      for (const a of validAlerts) {
+        const route = routeKeyFor(a);
+        requests.set(routeCacheKey(a.date, route), { date: a.date, route });
+      }
+      const fetched = await Promise.all(
+        Array.from(requests.values()).map(async ({ date, route }) => ({
+          date,
+          rides: await getRidesForRouteCached(date, route, options),
+        })),
+      );
       if (auth.currentUser?.uid !== uid) return null;
 
       const newMatches: Record<string, Ride[]> = {};
-      distinctDates.forEach((date, i) => {
-        newMatches[date] = ridesByDate[i];
-      });
+      for (const { date, rides } of fetched) {
+        const byId = new Map((newMatches[date] ?? []).map((r) => [r.id, r]));
+        for (const r of rides) byId.set(r.id, r);
+        newMatches[date] = Array.from(byId.values());
+      }
 
       setAlerts(validAlerts);
       setAlertMatches(newMatches);
@@ -571,7 +585,7 @@ export function useAppState() {
     setSearchResults([]);
 
     try {
-      const ridesOnDate = await getRidesByDateCached(date);
+      const ridesOnDate = await getRidesForRouteCached(date, routeKeyFor({ from, to }));
       const now = nowSeconds();
 
       // Active, not yet departed, with a free seat, on the searched route (same rule as alerts).

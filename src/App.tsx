@@ -22,7 +22,6 @@ import "@fontsource-variable/onest";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles/ix.css";
 import { Routes, Route, Navigate } from "react-router-dom";
-import { cn } from "./utils/cn";
 import { RideCard } from "./components/RideCard";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AlertsPage } from "./pages/AlertsPage";
@@ -59,12 +58,7 @@ function App() {
   return (
     <AppContext.Provider value={app}>
       <main
-        className={cn(
-          "min-h-screen px-4 py-8 transition-colors duration-300 md:px-10",
-          isDark
-            ? "bg-[#0B1020] text-[#F8FAFC]"
-            : "bg-gradient-to-br from-[#d8cfe3] via-[#cfc3dc] to-[#c4b6d6] text-[#242638]",
-        )}
+        className="ix-app min-h-screen px-4 py-6 transition-colors duration-300 md:px-10 md:py-8"
       >
         <Routes>
           {/* ════════════════════════════════════════════════════════════════════
