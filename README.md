@@ -156,7 +156,7 @@ src/
   pages/
     HomePage.tsx       Post a Ride / Find a Ride, account menu, install and theme controls
     SignInPage.tsx     Google sign-in for @iitbbs.ac.in accounts
-    PostRidePage.tsx   The Post a Ride form
+    PostRidePage.tsx   Post a ride: route, date and time, vehicle, seats, fare split, number, notes
     SearchPage.tsx     Search, results, shared-ride links, and watching a search
     ProfilePage.tsx    Saved number, next ride, upcoming rides and history
     AlertsPage.tsx     Watched searches and their matching rides

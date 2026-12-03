@@ -80,6 +80,8 @@ export function useAppState() {
   const [postTime, setPostTime] = useState("");
   const [postFrom, setPostFrom] = useState("");
   const [postPrefill, setPostPrefill] = useState<{ date: string; from: string; to: string; nonce: number } | null>(null);
+  // The ride just posted from this page, for the "Ride posted" card (Share it, see it in your rides).
+  const [lastPostedRide, setLastPostedRide] = useState<Ride | null>(null);
 
   // ── Search state ───────────────────────────────────────────────────────────
   const [searchResults, setSearchResults] = useState<Ride[]>([]);
@@ -352,6 +354,7 @@ export function useAppState() {
     }
     if (location.pathname !== "/post") {
       setPostMessage("");
+      setLastPostedRide(null);
       setPostPrefill(null);
       setPostDate("");
       setPostTime("");
@@ -495,10 +498,11 @@ export function useAppState() {
 
     setIsPosting(true);
     setPostMessage("");
+    setLastPostedRide(null);
 
     try {
       const departureAt = buildDepartureTimestamp(dateVal, timeVal);
-      await postRide({
+      const newRide = {
         postedBy: {
           uid: currentUser.uid,
           email: currentUser.email || "",
@@ -514,9 +518,11 @@ export function useAppState() {
         availableSeats: availableSeatsVal,
         farePerPerson: fareStr !== "" ? Number(fareStr) : null,
         notes: notesVal,
-        status: "active",
+        status: "active" as const,
         createdAt: Timestamp.now(),
-      }, contactVal);
+      };
+      const rideId = await postRide(newRide, contactVal);
+      setLastPostedRide({ id: rideId, ...newRide });
 
       if (saveContactVal && profileStatus === "ready" && !userProfile?.contact && CONTACT_REGEX.test(contactVal)) {
         const uid = currentUser.uid;
@@ -907,6 +913,8 @@ export function useAppState() {
     postFrom,
     setPostFrom,
     postPrefill,
+    lastPostedRide,
+    setLastPostedRide,
     searchResults,
     setSearchPage,
     searchMessage,

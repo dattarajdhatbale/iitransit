@@ -39,6 +39,7 @@ export function RoutePicker({
   onHubChange,
   hubToCampus,
   onSwap,
+  campusPlaceholder,
 }: {
   idPrefix: string;
   campusOptions: CampusOption[];
@@ -48,6 +49,8 @@ export function RoutePicker({
   onHubChange: (value: string) => void;
   hubToCampus: boolean; // false: campus → hub; true: hub → campus
   onSwap: () => void;
+  // Post a ride: the campus place must be chosen (no "Anywhere"); the form won't submit until it is.
+  campusPlaceholder?: string;
 }) {
   const hubInfo = placeInfo(hub);
   const campusId = `${idPrefix}-campus`;
@@ -72,8 +75,14 @@ export function RoutePicker({
           id={campusId}
           className="ix-select"
           value={campus}
+          required={campusPlaceholder !== undefined}
           onChange={(e) => onCampusChange(e.target.value)}
         >
+          {campusPlaceholder !== undefined && (
+            <option value="" disabled>
+              {campusPlaceholder}
+            </option>
+          )}
           {campusOptions.map((o) => (
             <option key={o.value || "any"} value={o.value}>
               {o.label}
