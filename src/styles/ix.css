@@ -1,0 +1,534 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   src/styles/ix.css: the app's "Departure Board" design (the redesign)
+
+   Every colour is a token. Light is the default; html.dark-mode (set from the
+   theme toggle, see useAppState / theme.ts) switches every token to dark.
+   Class names start with ix- so they never collide with the older styles or
+   with Tailwind utilities. These rules are not in a CSS layer, so they win over
+   Tailwind's preflight and utilities on the same element.
+═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* Surfaces and text */
+  --ix-bg: #F3EFF8;
+  --ix-card: #FFFFFF;
+  --ix-ink: #1E1A4D;
+  --ix-text: #4C4870;
+  --ix-quiet: #625E85;
+  --ix-line: rgba(30, 26, 77, 0.14);
+  --ix-stub-line: rgba(30, 26, 77, 0.24);
+  --ix-field: #FAF8FC;
+  --ix-field-line: #DCD3E8;
+  --ix-track: #E6DFEF;
+
+  /* Actions */
+  --ix-primary: #5A3D7A;
+  --ix-primary-hover: #4A3166;
+  --ix-on-primary: #FFFFFF;
+  --ix-danger: #B42318;
+  --ix-danger-hover-bg: rgba(180, 35, 24, 0.08);
+  --ix-wa: #15803D;
+  --ix-wa-hover: #116B33;
+  --ix-on-wa: #FFFFFF;
+  --ix-focus: #7C3AED;
+
+  /* Status */
+  --ix-ok-bg: #DCF2E6;
+  --ix-ok: #0B6B44;
+  --ix-full-bg: #FCEFD9;
+  --ix-full: #8A4B00;
+  --ix-gone-bg: #ECE8F1;
+  --ix-gone: #4C4870;
+  --ix-warn-bg: #FCEFD9;
+  --ix-warn: #8A4B00;
+  --ix-new-bg: #FDE7D3;
+  --ix-new: #9A3412;
+
+  /* Transit hubs (text colour, tinted background) */
+  --ix-bbs: #1D4ED8;
+  --ix-bbs-bg: #E3EBFD;
+  --ix-kur: #0F766E;
+  --ix-kur-bg: #DDF2EE;
+  --ix-bbi: #B4410B;
+  --ix-bbi-bg: #FCE9DA;
+  --ix-isbt: #A3239B;
+  --ix-isbt-bg: #F7E1F4;
+  --ix-anyhub: #4C4870;
+  --ix-anyhub-bg: #ECE7F3;
+
+  /* The dark "departures board" (dark in both themes) */
+  --ix-board: #1E1A4D;
+  --ix-board-ink: #F1EDFA;
+  --ix-board-quiet: #ABA3D3;
+  --ix-board-line: rgba(255, 255, 255, 0.10);
+  --ix-board-time: #F0A43A;
+  --ix-on-board-time: #1E1A4D;
+
+  /* Depth */
+  --ix-shadow: 0 1px 2px rgba(30, 26, 77, 0.06), 0 14px 30px -18px rgba(30, 26, 77, 0.45);
+  --ix-drop: drop-shadow(0 1px 1px rgba(30, 26, 77, 0.07)) drop-shadow(0 8px 12px rgba(30, 26, 77, 0.12));
+
+  /* Type */
+  --ix-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ix-head: "Onest Variable", "Inter", system-ui, sans-serif;
+  --ix-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --ix-brand: "Space Grotesk", "Inter", system-ui, sans-serif;
+}
+
+html.dark-mode {
+  --ix-bg: #0B1020;
+  --ix-card: #141C33;
+  --ix-ink: #F1ECFF;
+  --ix-text: #C4BDDF;
+  --ix-quiet: #A39DC2;
+  --ix-line: rgba(255, 255, 255, 0.14);
+  --ix-stub-line: rgba(255, 255, 255, 0.22);
+  --ix-field: #0F1629;
+  --ix-field-line: #2C3858;
+  --ix-track: #1D2742;
+
+  --ix-primary: #7C3AED;
+  --ix-primary-hover: #8B55F0;
+  --ix-on-primary: #FFFFFF;
+  --ix-danger: #FF8A7A;
+  --ix-danger-hover-bg: rgba(255, 138, 122, 0.10);
+  --ix-wa: #15803D;
+  --ix-wa-hover: #189A49;
+  --ix-on-wa: #FFFFFF;
+  --ix-focus: #A78BFA;
+
+  --ix-ok-bg: #12301F;
+  --ix-ok: #6EE7A8;
+  --ix-full-bg: #3A2A10;
+  --ix-full: #F5C46B;
+  --ix-gone-bg: #1D2742;
+  --ix-gone: #C4BDDF;
+  --ix-warn-bg: #3A2A10;
+  --ix-warn: #F5C46B;
+  --ix-new-bg: #3A2210;
+  --ix-new: #FDBA74;
+
+  --ix-bbs: #8DB1FF;
+  --ix-bbs-bg: #16244A;
+  --ix-kur: #5FD6C8;
+  --ix-kur-bg: #0F2E2C;
+  --ix-bbi: #F0A43A;
+  --ix-bbi-bg: #3A2610;
+  --ix-isbt: #EB8FE3;
+  --ix-isbt-bg: #341838;
+  --ix-anyhub: #C4BDDF;
+  --ix-anyhub-bg: #1D2742;
+
+  --ix-board: #060A16;
+  --ix-board-ink: #E4DCFA;
+  --ix-board-quiet: #9690B8;
+  --ix-board-line: rgba(255, 255, 255, 0.08);
+
+  --ix-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 14px 30px -18px rgba(0, 0, 0, 0.8);
+  --ix-drop: drop-shadow(0 0 0.5px rgba(255, 255, 255, 0.28)) drop-shadow(0 10px 14px rgba(0, 0, 0, 0.45));
+}
+
+/* ── Hub colours: put ix-hub-<code> on an element to colour it and its children ── */
+.ix-hub-bbs { --hub: var(--ix-bbs); --hub-bg: var(--ix-bbs-bg); }
+.ix-hub-kur { --hub: var(--ix-kur); --hub-bg: var(--ix-kur-bg); }
+.ix-hub-bbi { --hub: var(--ix-bbi); --hub-bg: var(--ix-bbi-bg); }
+.ix-hub-isbt { --hub: var(--ix-isbt); --hub-bg: var(--ix-isbt-bg); }
+.ix-hub-any { --hub: var(--ix-anyhub); --hub-bg: var(--ix-anyhub-bg); }
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.ix-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  font-family: var(--ix-font);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+.ix-btn:disabled,
+.ix-btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.ix-btn--primary { background: var(--ix-primary); color: var(--ix-on-primary); }
+.ix-btn--primary:hover:not(:disabled) { background: var(--ix-primary-hover); }
+.ix-btn--outline { background: transparent; color: var(--ix-ink); border-color: var(--ix-ink); }
+.ix-btn--outline:hover:not(:disabled) { background: var(--ix-track); }
+.ix-btn--danger { background: transparent; color: var(--ix-danger); border-color: var(--ix-danger); }
+.ix-btn--danger:hover:not(:disabled) { background: var(--ix-danger-hover-bg); }
+.ix-btn--wa { background: var(--ix-wa); color: var(--ix-on-wa); }
+.ix-btn--wa:hover { background: var(--ix-wa-hover); color: var(--ix-on-wa); }
+
+.ix-iconbtn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid var(--ix-line);
+  background: transparent;
+  color: var(--ix-ink);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.ix-iconbtn:hover:not(:disabled) { background: var(--ix-track); }
+.ix-iconbtn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.ix-btn:focus-visible,
+.ix-iconbtn:focus-visible,
+.ix-step:focus-visible,
+.ix-x:focus-visible {
+  outline: 2px solid var(--ix-focus);
+  outline-offset: 2px;
+}
+
+/* ── Small parts ─────────────────────────────────────────────────────────── */
+.ix-pill {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--ix-font);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.ix-pill--available { background: var(--ix-ok-bg); color: var(--ix-ok); }
+.ix-pill--full { background: var(--ix-full-bg); color: var(--ix-full); }
+.ix-pill--departed,
+.ix-pill--cancelled { background: var(--ix-gone-bg); color: var(--ix-gone); }
+
+.ix-new {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--ix-new-bg);
+  color: var(--ix-new);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.ix-bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ix-track);
+  overflow: hidden;
+}
+.ix-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--hub, var(--ix-ink));
+}
+.ix-bar.is-muted > span { background: var(--ix-quiet); }
+
+.ix-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ix-warn-bg);
+  color: var(--ix-warn);
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+
+/* ── A ride (search results, watched searches, shared links) ─────────────── */
+.ix-ride {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--ix-card);
+  box-shadow: var(--ix-shadow);
+  color: var(--ix-ink);
+  font-family: var(--ix-font);
+  text-align: left;
+}
+.ix-ride.is-dim > .ix-dim { opacity: 0.62; }
+
+.ix-ride__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.ix-route {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  font-family: var(--ix-mono);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.ix-route__arrow { display: inline-grid; color: var(--ix-quiet); }
+/* Only the end that is a transit hub takes the hub colour; a campus place stays ink, even
+   inside a card that carries its hub's colour for the seat bar. */
+.ix-code { color: var(--ix-ink); overflow-wrap: anywhere; }
+.ix-code[class*="ix-hub-"] { color: var(--hub); }
+.ix-badges { display: flex; align-items: center; gap: 6px; flex: none; }
+
+.ix-when { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.ix-time {
+  font-family: var(--ix-mono);
+  font-weight: 700;
+  font-size: 21px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.ix-meta { font-size: 13px; color: var(--ix-quiet); }
+
+.ix-seats { display: flex; flex-direction: column; gap: 6px; }
+.ix-seats__row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ix-text);
+}
+.ix-seats__fare { text-align: right; margin-left: auto; }
+.ix-seats__fare strong { font-weight: 650; color: var(--ix-ink); }
+
+.ix-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  font-style: italic;
+  color: var(--ix-text);
+  overflow-wrap: anywhere;
+}
+
+.ix-ride__foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ix-ride__contact { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ix-revealed { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.ix-number {
+  font-family: var(--ix-mono);
+  font-weight: 700;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+.ix-by { font-size: 12px; color: var(--ix-quiet); overflow-wrap: anywhere; }
+.ix-unavailable { font-size: 13px; color: var(--ix-quiet); }
+
+/* ── Your own upcoming ride: a ticket with a tear-off stub ───────────────── */
+.ix-ticket {
+  filter: var(--ix-drop);
+  color: var(--ix-ink);
+  font-family: var(--ix-font);
+  text-align: left;
+}
+.ix-ticket__main,
+.ix-ticket__stub { background: var(--ix-card); }
+.ix-ticket__main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 14px;
+  border-radius: 20px 20px 0 0;
+  /* Two half-circle notches cut out of the bottom corners, where the stub tears off. */
+  -webkit-mask:
+    radial-gradient(circle 9px at 0 100%, transparent 96%, #000 100%) left / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 100%, transparent 96%, #000 100%) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle 9px at 0 100%, transparent 96%, #000 100%) left / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 100%, transparent 96%, #000 100%) right / 51% 100% no-repeat;
+}
+.ix-ticket__stub {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px 14px;
+  border-radius: 0 0 20px 20px;
+  -webkit-mask:
+    radial-gradient(circle 9px at 0 0, transparent 96%, #000 100%) left / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 0, transparent 96%, #000 100%) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle 9px at 0 0, transparent 96%, #000 100%) left / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 0, transparent 96%, #000 100%) right / 51% 100% no-repeat;
+}
+.ix-ticket__stub::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 16px;
+  right: 16px;
+  border-top: 2px dashed var(--ix-line);
+}
+
+.ix-ticket__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ix-quiet);
+}
+.ix-ticket__route {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(48px, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 12px;
+}
+.ix-place { display: flex; flex-direction: column; min-width: 0; }
+.ix-place--to { align-items: flex-end; text-align: right; }
+.ix-place__code {
+  font-family: var(--ix-head);
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1.15;
+  color: var(--ix-ink);
+  overflow-wrap: anywhere;
+}
+.ix-place[class*="ix-hub-"] .ix-place__code { color: var(--hub); }
+.ix-place__sub { font-size: 12px; color: var(--ix-quiet); }
+.ix-leg { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.ix-leg .ix-time { font-size: 19px; }
+.ix-leg__line {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  color: var(--hub, var(--ix-quiet));
+}
+.ix-leg__line > span { flex: 1; border-top: 2px dashed var(--ix-line); }
+.ix-yours {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ix-text);
+}
+.ix-yours .ix-number { font-size: 14px; color: var(--ix-ink); }
+
+.ix-nudge {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 6px 10px 12px;
+  border-radius: 12px;
+  background: var(--ix-track);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ix-text);
+}
+.ix-nudge > svg { flex: none; margin-top: 2px; color: var(--ix-ink); }
+.ix-nudge > span { flex: 1; min-width: 0; }
+.ix-x {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: -6px 0 -6px 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ix-quiet);
+  cursor: pointer;
+}
+.ix-x:hover { color: var(--ix-ink); background: var(--ix-line); }
+
+.ix-stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--ix-line);
+  border-radius: 999px;
+}
+.ix-step {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ix-ink);
+  cursor: pointer;
+}
+.ix-step:hover:not(:disabled) { background: var(--ix-track); }
+.ix-step:disabled { opacity: 0.35; cursor: not-allowed; }
+.ix-stepper__value { display: flex; flex-direction: column; align-items: center; min-width: 46px; line-height: 1; }
+.ix-stepper__value strong {
+  font-family: var(--ix-mono);
+  font-weight: 700;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.ix-stepper__value span { margin-top: 3px; font-size: 10.5px; color: var(--ix-quiet); }
+.ix-ticket__actions { display: flex; gap: 8px; }
+
+/* ── Your past or cancelled ride: a stamped stub ─────────────────────────── */
+.ix-stub {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--ix-stub-line);
+  color: var(--ix-text);
+  font-family: var(--ix-font);
+  text-align: left;
+}
+.ix-stub__top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ix-stub .ix-route { font-size: 14.5px; color: var(--ix-text); }
+.ix-stub .ix-code { color: var(--ix-text); }
+.ix-stamp {
+  flex: none;
+  padding: 3px 7px;
+  border: 1.5px solid var(--ix-quiet);
+  border-radius: 4px;
+  color: var(--ix-quiet);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  transform: rotate(-5deg);
+}
+.ix-stub__meta { font-size: 12.5px; line-height: 1.4; color: var(--ix-quiet); }
+
+/* ── A shared link's ride pulses briefly when it opens ───────────────────── */
+@keyframes ix-flash {
+  0%, 100% { box-shadow: var(--ix-shadow), 0 0 0 0 transparent; }
+  50% { box-shadow: var(--ix-shadow), 0 0 0 6px color-mix(in srgb, var(--ix-focus) 40%, transparent); }
+}
+.ix-flash { animation: ix-flash 800ms ease 3; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ix-flash { animation: none; }
+  .ix-btn, .ix-iconbtn { transition: none; }
+}
+
+@media (max-width: 360px) {
+  .ix-ride { padding: 14px; }
+  .ix-ticket__main, .ix-ticket__stub { padding-left: 14px; padding-right: 14px; }
+  .ix-place__code { font-size: 20px; }
+}

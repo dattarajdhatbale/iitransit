@@ -16,6 +16,11 @@
 //   /my-rides → Redirects to /profile
 // ─────────────────────────────────────────────────────────────────────────────
 
+// The redesign's type and colours (src/styles/ix.css): Onest for headings, JetBrains Mono for
+// times and station codes. Loaded with the app, not the landing page.
+import "@fontsource-variable/onest";
+import "@fontsource-variable/jetbrains-mono";
+import "./styles/ix.css";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { cn } from "./utils/cn";
 import { RideCard } from "./components/RideCard";

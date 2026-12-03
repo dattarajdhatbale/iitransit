@@ -92,7 +92,7 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 
 **The view stays put.** The intro is pinned while it plays, which adds scroll distance below it. When the pin is added, removed or resized (Motion toggled, phone rotated), `scrollMapping.ts` moves the scroll position so the reader keeps looking at the same thing.
 
-**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `revealUtils.ts`, `timeUtils.ts`, `dates.ts`, `ttlCache.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. App state and handlers live in `app/useAppState.tsx` and reach each page through `AppContext`; each screen is one file in `pages/`, reusable UI in `components/`, and `App.tsx` only wires up the routes.
+**Separation of concerns.** Firestore operations live in `db.ts`, domain utilities in `utils/` (`alertUtils.ts`, `profileUtils.ts`, `revealUtils.ts`, `timeUtils.ts`, `dates.ts`, `ttlCache.ts`, `rideDisplay.ts`), type definitions in `types.ts`, and Firebase initialisation in `firebase.ts`. App state and handlers live in `app/useAppState.tsx` and reach each page through `AppContext`; each screen is one file in `pages/`, reusable UI in `components/`, and `App.tsx` only wires up the routes.
 
 ---
 
@@ -161,22 +161,26 @@ src/
     ProfilePage.tsx    Saved number, next ride, upcoming rides and history
     AlertsPage.tsx     Watched searches and their matching rides
   components/
-    RideCard.tsx       One ride: details, Show Contact, and the poster's seat and cancel controls
+    RideCard.tsx       One ride: someone else's (Show contact), your upcoming ticket, or a past stub
     BackButton.tsx     The back button on every sub-page
     ProtectedRoute.tsx Sends signed-out visitors to the sign-in page
     Avatar.tsx         User avatar with profile link and initials fallback
     Pagination.tsx     Numbered pagination
     icons.tsx          Custom SVG icon components
+    ixIcons.tsx        The redesign's icon set (one stroke style, sized in px)
   firebase.ts          Firebase app initialisation
   db.ts                All Firestore reads, writes, and atomic updates
   types.ts             TypeScript interfaces for Ride, SearchAlert, UserProfile, etc.
   index.css            Design tokens and global component styles
+  styles/
+    ix.css             The redesign: light and dark colour tokens and component styles
   utils/
     alertUtils.ts      Search and watched-search matching, deterministic IDs, and cooldown logic
     revealUtils.ts     Show Contact daily limit (10 reveals in 24 hours)
     profileUtils.ts    Phone sanitization, validation, and pagination helpers
     timeUtils.ts       Server clock offset sync via HTTP HEAD Date header
     ttlCache.ts        One-minute cache that stops the same rides being downloaded twice
+    rideDisplay.ts     How a ride is shown: station codes, status, seats, fare split, Indian dates
     dates.ts           "Now", today's date, and ride date formats, from server-corrected time
     cn.ts              Tailwind class merger utility
   landing/

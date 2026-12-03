@@ -45,7 +45,6 @@ import {
 } from "../utils/alertUtils";
 import { syncTimeOffset, getTrueTime } from "../utils/timeUtils";
 import type { Ride, VehicleType } from "../types";
-import { cn } from "../utils/cn";
 import { CONTACT_REGEX, partitionRides, paginate } from "../utils/profileUtils";
 import { getInstallPrompt, clearInstallPrompt, subscribeInstallPrompt } from "../installPrompt";
 import { markReturningUser } from "../returningUser";
@@ -854,50 +853,22 @@ export function useAppState() {
     }
   };
 
-  const renderUpcomingRide = (ride: Ride) => {
-    const n = ride.contactClicks ?? 0;
-    return (
-      <div key={ride.id}>
-        {/* Nudge Banner */}
-        {n >= 1 &&
-          ride.status === "active" &&
-          !dismissedNudgeIds.has(ride.id) && (
-            <div
-              className={cn(
-                "mb-3 flex items-start justify-between gap-3 rounded-xl px-4 py-3 text-sm",
-                isDark
-                  ? "bg-[#1A2540] text-[#CBD5E1] border border-[rgba(255,255,255,0.06)]"
-                  : "bg-[#f0ebf8] text-[#5a3d7a] border border-[#ddd2ea]"
-              )}
-            >
-              <span>
-                {n} {n === 1 ? "student has" : "students have"} viewed your number. Set seats to 0 when you're full to stop messages.
-              </span>
-              <button
-                type="button"
-                aria-label="Dismiss"
-                onClick={() =>
-                  setDismissedNudgeIds((prev) => new Set(prev).add(ride.id))
-                }
-                className="shrink-0 opacity-60 hover:opacity-100 transition-opacity px-1 leading-none text-lg"
-              >
-                ×
-              </button>
-            </div>
-          )}
-
-        <RideCard
-          ride={ride}
-          dark={isDark}
-          showActions
-          onCancel={handleCancelRide}
-          onUpdateSeats={handleUpdateSeats}
-          onShare={handleShareRide}
-          onRevealContact={handleRevealContact}
-        />
-      </div>
-    );
-  };
+  // One of your upcoming rides on Profile. The ticket also says how many students have viewed
+  // your number, until you hide that note.
+  const renderUpcomingRide = (ride: Ride) => (
+    <RideCard
+      key={ride.id}
+      ride={ride}
+      dark={isDark}
+      showActions
+      onCancel={handleCancelRide}
+      onUpdateSeats={handleUpdateSeats}
+      onShare={handleShareRide}
+      onRevealContact={handleRevealContact}
+      viewCount={dismissedNudgeIds.has(ride.id) ? 0 : ride.contactClicks ?? 0}
+      onDismissViews={(id) => setDismissedNudgeIds((prev) => new Set(prev).add(id))}
+    />
+  );
 
   // ── Shared style tokens ────────────────────────────────────────────────────
   const cardBg = isDark ? "bg-[#121A2E] border border-[rgba(255,255,255,0.06)] shadow-[0_8px_32px_rgba(0,0,0,0.5)]" : "bg-[#f7f4fb]/95 shadow-[#8f75a9]/25";
