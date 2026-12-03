@@ -40,7 +40,7 @@ import {
   type DocumentSnapshot,
 } from "firebase/firestore";
 
-import { db }             from "./firebase";
+import { auth, db }       from "./firebase";
 import type { Ride, NewRide, UserProfile } from "./types";
 export type { Ride, UserProfile } from "./types";
 import { buildAlertId, MAX_SEEN_IDS, type RideAlert } from "./utils/alertUtils";
@@ -249,7 +249,8 @@ async function getLeavingSoon(): Promise<BoardRide[]> {
       .map((d) => boardRideFrom(d.id, d.data()))
       .filter((r): r is BoardRide => r !== null);
   } catch (err) {
-    console.warn("[IITransit] Leaving soon could not load.", err);
+    // Signing out while this was running is expected to fail ("permission-denied"): say nothing then.
+    if (auth.currentUser) console.warn("[IITransit] Leaving soon could not load.", err);
     throw err;
   }
 }

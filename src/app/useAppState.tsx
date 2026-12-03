@@ -446,10 +446,12 @@ export function useAppState() {
   };
 
   const handleLogout = async () => {
-    forgetLeavingSoon();
     navigate("/app");
     await signOut(auth);
     // onAuthStateChanged fires and sets currentUser to null.
+    // Forget the Leaving soon board only now: forgetting it first made Home, which opens while
+    // sign-out is still running, ask Firestore for the board just as the sign-in ended.
+    forgetLeavingSoon();
   };
 
   // ── Post Ride handler ──────────────────────────────────────────────────────
