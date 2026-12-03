@@ -53,8 +53,7 @@ import { markReturningUser } from "../returningUser";
 import { ALLOWED_EMAIL_DOMAIN, SEARCH_PAGE_SIZE, ALL_LOCATIONS } from "../constants";
 import { nowSeconds, getLocalDateISO, getLocalTimeHHMM } from "../utils/dates";
 import { RideCard } from "../components/RideCard";
-
-declare const showToast: any;
+import { rideLink, shareText, type ShareResult } from "../utils/rideDisplay";
 
 const WRONG_ACCOUNT_MESSAGE = `That account isn't an @${ALLOWED_EMAIL_DOMAIN} address. Please sign in with your institute account.`;
 
@@ -539,13 +538,13 @@ export function useAppState() {
       dateVal < now ||
       (dateVal === now && timeVal < nowTime)
     ) {
-      alert("You cannot post a ride in the past.");
+      setPostMessage("That time has already passed. Pick a later date or time.");
       isPostingRef.current = false;
       return;
     }
 
     if (fromVal === toVal) {
-      alert("From and To locations cannot be the same.");
+      setPostMessage("Pick two different places for From and To.");
       isPostingRef.current = false;
       return;
     }
@@ -795,55 +794,43 @@ export function useAppState() {
     }
   };
 
+  // Cancelling and changing seats are confirmed and reported on the ride's own ticket (RideCard):
+  // these throw when Firestore refuses or the connection fails, and the ticket shows the message.
   const handleCancelRide = async (rideId: string) => {
-    if (!confirm("Cancel this ride? Others won't see it anymore.")) return;
-    try {
-      await cancelRide(rideId);
-      // Update local state immediately — no need to re-fetch.
-      setMyRides((prev) =>
-        prev.map((r) => (r.id === rideId ? { ...r, status: "cancelled" } : r)),
-      );
-    } catch {
-      alert("Could not cancel. Please try again.");
-    }
+    await cancelRide(rideId);
+    // Update local state immediately — no need to re-fetch.
+    setMyRides((prev) =>
+      prev.map((r) => (r.id === rideId ? { ...r, status: "cancelled" } : r)),
+    );
   };
 
   const handleUpdateSeats = async (rideId: string, newSeats: number) => {
-    try {
-      await updateAvailableSeats(rideId, newSeats);
-      setMyRides((prev) =>
-        prev.map((r) => (r.id === rideId ? { ...r, availableSeats: newSeats } : r)),
-      );
-    } catch {
-      alert("Could not update seats. Please try again.");
-    }
+    await updateAvailableSeats(rideId, newSeats);
+    setMyRides((prev) =>
+      prev.map((r) => (r.id === rideId ? { ...r, availableSeats: newSeats } : r)),
+    );
   };
 
-  const handleShareRide = async (ride: Ride) => {
-    const shareUrl = `${window.location.origin}/search?id=${ride.id}`;
-    const title = "IITransit — Ride Share";
-    const text = `Ride from ${ride.from} → ${ride.to} on ${ride.date}. Seats available.`;
+  // Opens the phone's share sheet, or copies the link where there is none. The button that called
+  // it shows the result (RideCard, the "Ride posted" card).
+  const handleShareRide = async (ride: Ride): Promise<ShareResult> => {
+    const url = rideLink(window.location.origin, ride.id);
+    const text = shareText(ride, getLocalDateISO());
 
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: "IITransit ride", text, url });
+        return "shared";
+      } catch (err) {
+        if ((err as { name?: string }).name === "AbortError") return "cancelled";
+        // The share sheet refused (some desktop browsers): copy the link instead.
+      }
+    }
     try {
-      if (navigator.share) {
-        await navigator.share({ title, text, url: shareUrl });
-      } else {
-        await navigator.clipboard.writeText(`${text} ${shareUrl}`);
-        if (typeof showToast === "function") {
-          showToast("Link copied to clipboard!", "success");
-        } else {
-          alert("Link copied to clipboard!");
-        }
-      }
-    } catch (err) {
-      const code = (err as { name?: string }).name;
-      if (code !== "AbortError") {
-        if (typeof showToast === "function") {
-          showToast("Could not share. Try copying the link manually.", "error");
-        } else {
-          alert("Could not share. Try copying the link manually.");
-        }
-      }
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      return "copied";
+    } catch {
+      return "failed";
     }
   };
 
@@ -948,13 +935,6 @@ export function useAppState() {
     />
   );
 
-  // ── Shared style tokens ────────────────────────────────────────────────────
-  const cardBg = isDark ? "bg-[#121A2E] border border-[rgba(255,255,255,0.06)] shadow-[0_8px_32px_rgba(0,0,0,0.5)]" : "bg-[#f7f4fb]/95 shadow-[#8f75a9]/25";
-  const heading = isDark ? "text-[#F8FAFC]" : "text-slate-900";
-  const btnMain = isDark ? "bg-[#7C3AED] text-white hover:bg-[#8B5CF6]" : "bg-[#aa82bc] text-white hover:bg-[#9d74b2]";
-  const btnCyan = isDark ? "bg-[#2563EB] text-white hover:bg-[#3B82F6]" : "bg-[#a8deef] text-[#1f3145] hover:bg-[#96d5ea]";
-  const muted = isDark ? "text-[#CBD5E1]" : "text-[#5f6170]";
-
   return {
     navigate,
     isDark,
@@ -1033,11 +1013,6 @@ export function useAppState() {
     handleSaveContact,
     handleRemoveContact,
     renderUpcomingRide,
-    cardBg,
-    heading,
-    btnMain,
-    btnCyan,
-    muted,
   };
 }
 

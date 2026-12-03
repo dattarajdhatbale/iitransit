@@ -27,6 +27,8 @@
   --ix-on-primary: #FFFFFF;
   --ix-danger: #B42318;
   --ix-danger-hover-bg: rgba(180, 35, 24, 0.08);
+  --ix-on-danger: #FFFFFF;
+  --ix-danger-solid-hover: #9A1D14;
   --ix-wa: #15803D;
   --ix-wa-hover: #116B33;
   --ix-on-wa: #FFFFFF;
@@ -92,6 +94,8 @@ html.dark-mode {
   --ix-on-primary: #FFFFFF;
   --ix-danger: #FF8A7A;
   --ix-danger-hover-bg: rgba(255, 138, 122, 0.10);
+  --ix-on-danger: #2A0B07;
+  --ix-danger-solid-hover: #FFA294;
   --ix-wa: #15803D;
   --ix-wa-hover: #189A49;
   --ix-on-wa: #FFFFFF;
@@ -1859,4 +1863,56 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 @media (prefers-reduced-motion: reduce) {
   .ix-refresh.is-spinning { animation: none; }
   .ix-profile__skeleton span { animation: none; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   In-app messages and finishing touches (D6)
+═══════════════════════════════════════════════════════════════════════════ */
+
+/* Text for screen readers only */
+.ix-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* A link shown for copying by hand */
+.ix-copytext {
+  font-family: var(--ix-mono);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* Share: a tick for a moment after the link was copied */
+.ix-iconbtn { position: relative; }
+.ix-iconbtn.is-done { color: var(--ix-ok); border-color: var(--ix-ok); }
+
+/* A filled red button (the "Yes, cancel" of a confirmation) */
+.ix-btn--danger-solid { background: var(--ix-danger); color: var(--ix-on-danger); }
+.ix-btn--danger-solid:hover:not(:disabled) { background: var(--ix-danger-solid-hover); }
+
+/* "Cancel this ride?" on a ticket's stub */
+.ix-confirm {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  min-width: 0;
+}
+.ix-confirm__text { flex: 1 1 180px; font-size: 13.5px; line-height: 1.4; font-weight: 600; color: var(--ix-ink); }
+.ix-confirm__actions { display: flex; gap: 8px; }
+
+/* The footer on pages other than Home: wide screens only */
+.ix-footer--wide { display: none; }
+@media (min-width: 900px) {
+  .ix-footer--wide { display: flex; }
 }

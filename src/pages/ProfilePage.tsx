@@ -12,6 +12,7 @@ import { useRef } from "react";
 import { Avatar } from "../components/Avatar";
 import { TopBar } from "../components/TopBar";
 import { PageHeader } from "../components/PageHeader";
+import { Footer } from "../components/Footer";
 import { Pager } from "../components/Pager";
 import { RideCard } from "../components/RideCard";
 import { PlusIcon, RefreshIcon, SignOutIcon, TrashIcon } from "../components/ixIcons";
@@ -260,6 +261,7 @@ export function ProfilePage() {
           {rides}
         </section>
       </div>
+      <Footer wideOnly />
     </section>
   );
 }

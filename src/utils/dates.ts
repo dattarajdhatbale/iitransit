@@ -1,10 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/utils/dates.ts
 //
-// "Now", today's date and display formats for rides, all based on server-corrected time.
+// "Now" and today's date, based on server-corrected time. (How dates are shown lives in
+// utils/rideDisplay.ts.)
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { Timestamp } from "firebase/firestore";
 import { getTrueTime } from "./timeUtils";
 
 // "Now" comes from getTrueTime(), which corrects the phone's clock using the server's time,
@@ -22,20 +22,4 @@ export function getLocalDateISO() {
 
 export function getLocalTimeHHMM() {
   return new Date(getTrueTime()).toTimeString().slice(0, 5);
-}
-
-// Format a Firestore Timestamp into a readable string like "15 Jun · 08:30".
-export function formatDeparture(ts: Timestamp): string {
-  const d = ts.toDate();
-  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) +
-    " · " +
-    d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
-}
-
-export function formatShortDate(dateStr: string): string {
-  const [year, month, day] = dateStr.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-  });
 }

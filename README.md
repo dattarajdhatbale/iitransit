@@ -162,8 +162,8 @@ src/
     AlertsPage.tsx     Watched searches and their matching rides (checked at most every 15 min)
   components/
     RideCard.tsx       One ride: someone else's (Show contact), your upcoming ticket, or a past stub
-    BackButton.tsx     The back button on pages not yet redesigned
-    PageHeader.tsx     Redesigned pages: back button and title
+    PageHeader.tsx     Every page but Home: back button and title
+    Footer.tsx         Send feedback · LinkedIn (on Home, and on wide screens elsewhere)
     TopBar.tsx         Theme toggle, IITransit, the watched-searches bell and your avatar
     RoutePicker.tsx    Campus place + transit hub tiles, with the swap button
     LeavingSoon.tsx    Home's board of the next rides with a free seat (cached on the device)
@@ -171,15 +171,14 @@ src/
     Pager.tsx          Page numbers for long lists
     ProtectedRoute.tsx Sends signed-out visitors to the sign-in page
     Avatar.tsx         User avatar with profile link and initials fallback
-    Pagination.tsx     Numbered pagination
-    icons.tsx          Custom SVG icon components
-    ixIcons.tsx        The redesign's icon set (one stroke style, sized in px)
+    icons.tsx          The two icons the landing page's ride cards use
+    ixIcons.tsx        The app's icon set (one stroke style, sized in px)
   firebase.ts          Firebase app initialisation
   db.ts                All Firestore reads, writes, and atomic updates
   types.ts             TypeScript interfaces for Ride, SearchAlert, UserProfile, etc.
-  index.css            Design tokens and global component styles
+  index.css            Tailwind, base page styles and the page-entrance animation
   styles/
-    ix.css             The redesign: light and dark colour tokens and component styles
+    ix.css             The app's design: light and dark colour tokens and component styles
   utils/
     alertUtils.ts      Search and watched-search matching, deterministic IDs, and cooldown logic
     revealUtils.ts     Show Contact daily limit (10 reveals in 24 hours)
@@ -190,7 +189,7 @@ src/
     routeQuery.ts      Which rides to fetch: only those at the searched transit hub
     pageWindow.ts      Which page numbers to show
     homeDisplay.ts     Home's greeting and the Leaving soon board's rows and saved copy
-    dates.ts           "Now", today's date, and ride date formats, from server-corrected time
+    dates.ts           "Now" and today's date, from server-corrected time
     cn.ts              Tailwind class merger utility
   landing/
     LandingPage.tsx    The landing page: owns theme, Motion and scene state

@@ -14,6 +14,7 @@ import { formatRideDay, formatShortDate, placeInfo } from "../utils/rideDisplay"
 import { RideCard } from "../components/RideCard";
 import { TopBar } from "../components/TopBar";
 import { PageHeader } from "../components/PageHeader";
+import { Footer } from "../components/Footer";
 import { RoutePicker, type CampusOption } from "../components/RoutePicker";
 import { DateField } from "../components/DateField";
 import { Pager } from "../components/Pager";
@@ -287,6 +288,7 @@ export function SearchPage() {
           )}
         </section>
       </div>
+      <Footer wideOnly />
     </section>
   );
 }

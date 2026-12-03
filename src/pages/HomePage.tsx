@@ -11,12 +11,11 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { TopBar } from "../components/TopBar";
 import { RideCard } from "../components/RideCard";
 import { LeavingSoon } from "../components/LeavingSoon";
+import { Footer } from "../components/Footer";
 import {
   ArrowIcon,
   ChevronRightIcon,
-  FeedbackIcon,
   InstallIcon,
-  LinkedInIcon,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
@@ -29,8 +28,6 @@ import { getTrueTime } from "../utils/timeUtils";
 import { partitionRides } from "../utils/profileUtils";
 import { firstName, greetingFor, nextRideLine } from "../utils/homeDisplay";
 
-const FEEDBACK_URL = "https://forms.gle/tfoRdKjGRmBJkwSM9";
-const LINKEDIN_URL = "https://www.linkedin.com/in/dattarajdhatbale/";
 const TAGLINE = "Split the ride. Save the fare.";
 
 // A plain click opens the page in the app; a click with a modifier key (new tab) is left to the browser.
@@ -207,17 +204,7 @@ export function HomePage() {
         </div>
       )}
 
-      <footer className="ix-footer">
-        <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
-          <FeedbackIcon size={16} />
-          Send feedback
-        </a>
-        <span aria-hidden="true">·</span>
-        <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" title="The creator on LinkedIn">
-          <LinkedInIcon size={16} />
-          LinkedIn
-        </a>
-      </footer>
+      <Footer />
     </section>
   );
 }

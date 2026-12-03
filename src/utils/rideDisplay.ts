@@ -199,3 +199,22 @@ export function posterName(poster: { name?: string; email?: string }): string {
   const email = (poster.email ?? "").trim();
   return email ? email.split("@")[0] : "a student";
 }
+
+// ── Sharing ──────────────────────────────────────────────────────────────────
+
+// What happened when someone tapped Share: the phone's share sheet opened ("shared"), the link was
+// copied ("copied"), they closed the share sheet ("cancelled"), or neither worked ("failed").
+export type ShareResult = "shared" | "copied" | "cancelled" | "failed";
+
+// The link that opens a ride on Find a ride: "https://iitransit.vercel.app/search?id=abc123"
+export function rideLink(origin: string, rideId: string): string {
+  return `${origin}/search?id=${encodeURIComponent(rideId)}`;
+}
+
+// The message shared with a ride's link: "IITransit ride: MHR → KUR, Fri, 4 Dec at 22:30."
+// (The year is added when the ride is in another year than todayISO.)
+export function shareText(ride: { from: string; to: string; date: string; time: string }, todayISO?: string): string {
+  const from = placeInfo(ride.from).code;
+  const to = placeInfo(ride.to).code;
+  return `IITransit ride: ${from} → ${to}, ${formatShortDate(ride.date, todayISO)} at ${ride.time}.`;
+}

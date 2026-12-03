@@ -8,8 +8,10 @@ import {
   hasSeatNumbers,
   placeInfo,
   posterName,
+  rideLink,
   rideState,
   seatView,
+  shareText,
   whatsAppLink,
 } from "./rideDisplay";
 
@@ -156,5 +158,23 @@ describe("contact", () => {
     expect(posterName({ name: "Ananya S.", email: "a@iitbbs.ac.in" })).toBe("Ananya S.");
     expect(posterName({ name: "  ", email: "25cs01019@iitbbs.ac.in" })).toBe("25cs01019");
     expect(posterName({})).toBe("a student");
+  });
+});
+
+describe("rideLink", () => {
+  it("points at Find a ride with the ride's id", () => {
+    expect(rideLink("https://iitransit.vercel.app", "abc123")).toBe("https://iitransit.vercel.app/search?id=abc123");
+    expect(rideLink("http://localhost:5173", "a b")).toBe("http://localhost:5173/search?id=a%20b");
+  });
+});
+
+describe("shareText", () => {
+  it("names the route by its codes, with the day and time", () => {
+    expect(
+      shareText({ from: "MHR", to: "Khurda Road Junction Railway Station", date: "2026-12-04", time: "22:30" }, "2026-12-03"),
+    ).toBe("IITransit ride: MHR → KUR, Fri, 4 Dec at 22:30.");
+    expect(
+      shareText({ from: "Biju Patnaik International Airport", to: "RHR", date: "2027-01-02", time: "06:10" }, "2026-12-30"),
+    ).toBe("IITransit ride: BBI → RHR, Sat, 2 Jan 2027 at 06:10.");
   });
 });

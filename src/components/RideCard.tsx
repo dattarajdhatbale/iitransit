@@ -6,12 +6,15 @@
 //     WhatsApp and the number;
 //   • your own upcoming ride (Profile): a ticket with your number, the seat stepper, Share
 //     and Cancel, and how many students have viewed your number; with `compact` (Home's
-//     "Your next ride"), just the ticket's details, without the number or the controls;
+//     "Your next ride"), just the ticket's details, without the number or the controls.
+//     Cancel asks "Cancel this ride?" on the ticket itself; failures show on the ticket;
 //   • your own past or cancelled ride (Profile history): a stamped stub.
-// How a ride is described (codes, status, seats, fare, dates) lives in utils/rideDisplay.ts.
+// Share shows "Link copied" on its button, or the link to copy by hand if neither sharing nor
+// copying works. How a ride is described (codes, status, seats, fare, dates) lives in
+// utils/rideDisplay.ts.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RevealLimitError } from "../db";
 import type { Ride } from "../types";
 import { VEHICLE_LABELS } from "../constants";
@@ -28,13 +31,16 @@ import {
   hasSeatNumbers,
   placeInfo,
   posterName,
+  rideLink,
   rideState,
   seatView,
   whatsAppLink,
   type PlaceInfo,
+  type ShareResult,
 } from "../utils/rideDisplay";
 import {
   ArrowIcon,
+  CheckIcon,
   CloseIcon,
   EyeIcon,
   MinusIcon,
@@ -48,9 +54,10 @@ type RideCardProps = {
   ride: Ride;
   dark: boolean; // kept for callers; the look now follows html.dark-mode through CSS tokens
   showActions?: boolean; // true on the poster's own rides (Profile)
-  onCancel?: (id: string) => void;
-  onUpdateSeats?: (id: string, newSeats: number) => void;
-  onShare?: (ride: Ride) => void;
+  // Cancelling and changing seats throw on failure; the ticket then says so.
+  onCancel?: (id: string) => Promise<void> | void;
+  onUpdateSeats?: (id: string, newSeats: number) => Promise<void> | void;
+  onShare?: (ride: Ride) => Promise<ShareResult> | void;
   highlight?: boolean; // a shared link's ride pulses briefly
   // Loads the ride's phone number (db.ts → revealContact). For other people's rides this records
   // a reveal; the poster's own upcoming rides load their number when shown.
@@ -86,6 +93,15 @@ export function RideCard({
   const [contactLoading, setContactLoading] = useState(false);
   const [contactError, setContactError] = useState("");
   const [flash, setFlash] = useState(false);
+  // Your own ticket: the "Cancel this ride?" question, a cancel or seat change in progress, and
+  // what went wrong with one.
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [busy, setBusy] = useState<"cancel" | "seats" | null>(null);
+  const [actionError, setActionError] = useState("");
+  // Share: "copied" briefly after the link was copied; "failed" when neither sharing nor copying worked.
+  const [shareState, setShareState] = useState<"copied" | "failed" | null>(null);
+  const shareTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(shareTimer.current), []);
 
   const state = rideState(
     {
@@ -133,25 +149,79 @@ export function RideCard({
   // The ride's colour is its transit hub's (the end of the route that is a hub).
   const routeHub = to.hub ? to : from.hub ? from : null;
 
+  const share = async () => {
+    if (!onShare) return;
+    window.clearTimeout(shareTimer.current);
+    setShareState(null);
+    const result = await onShare(ride);
+    if (result === "copied") {
+      setShareState("copied");
+      shareTimer.current = window.setTimeout(() => setShareState(null), 2500);
+    } else if (result === "failed") {
+      setShareState("failed");
+    }
+  };
+
+  const cancel = async () => {
+    if (!onCancel || busy) return;
+    setBusy("cancel");
+    setActionError("");
+    try {
+      await onCancel(ride.id);
+      setConfirmCancel(false);
+    } catch {
+      setActionError("Couldn't cancel the ride. Check your connection and try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const changeSeats = async (next: number) => {
+    if (!onUpdateSeats || busy) return;
+    setBusy("seats");
+    setActionError("");
+    try {
+      await onUpdateSeats(ride.id, next);
+    } catch {
+      setActionError("Couldn't change the seats. Check your connection and try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const shareButton = onShare ? (
     <button
       type="button"
-      className="ix-iconbtn"
-      aria-label="Share this ride"
+      className={cn("ix-iconbtn", shareState === "copied" && "is-done")}
+      aria-label={shareState === "copied" ? "Link copied" : "Share this ride"}
       onClick={(e) => {
         e.stopPropagation();
-        onShare(ride);
+        void share();
       }}
     >
-      <ShareIcon />
+      {shareState === "copied" ? <CheckIcon size={17} /> : <ShareIcon />}
+      <span className="ix-sr" role="status">
+        {shareState === "copied" ? "Link copied" : ""}
+      </span>
     </button>
   ) : null;
 
-  const error = contactError ? (
-    <p role="alert" className="ix-error">
-      {contactError}
-    </p>
-  ) : null;
+  const messages = [contactError, actionError].filter(Boolean);
+  const error =
+    messages.length > 0 || shareState === "failed" ? (
+      <>
+        {messages.map((m) => (
+          <p key={m} role="alert" className="ix-error">
+            {m}
+          </p>
+        ))}
+        {shareState === "failed" && (
+          <p role="alert" className="ix-error">
+            Couldn't share or copy. Copy this link: <span className="ix-copytext">{rideLink(window.location.origin, ride.id)}</span>
+          </p>
+        )}
+      </>
+    ) : null;
 
   const seatsBlock = (
     <div className="ix-seats">
@@ -272,42 +342,78 @@ export function RideCard({
 
         {!compact && (
           <div className="ix-ticket__stub">
-            {canEditSeats ? (
-              <div className="ix-stepper" role="group" aria-label="Seats available">
-                <button
-                  type="button"
-                  className="ix-step"
-                  aria-label="One fewer seat available"
-                  disabled={free <= 0}
-                  onClick={() => onUpdateSeats?.(ride.id, Math.max(0, free - 1))}
-                >
-                  <MinusIcon />
-                </button>
-                <span className="ix-stepper__value" aria-live="polite">
-                  <strong>{free}</strong>
-                  <span>{free === 1 ? "seat" : "seats"}</span>
-                </span>
-                <button
-                  type="button"
-                  className="ix-step"
-                  aria-label="One more seat available"
-                  disabled={free >= total}
-                  onClick={() => onUpdateSeats?.(ride.id, Math.min(total, free + 1))}
-                >
-                  <PlusIcon />
-                </button>
+            {confirmCancel ? (
+              <div className="ix-confirm" role="group" aria-label="Cancel this ride?">
+                <span className="ix-confirm__text">Cancel this ride? Students won’t see it any more.</span>
+                <div className="ix-confirm__actions">
+                  <button
+                    type="button"
+                    className="ix-btn ix-btn--outline"
+                    autoFocus
+                    disabled={busy === "cancel"}
+                    onClick={() => setConfirmCancel(false)}
+                  >
+                    Keep it
+                  </button>
+                  <button
+                    type="button"
+                    className="ix-btn ix-btn--danger-solid"
+                    disabled={busy === "cancel"}
+                    aria-busy={busy === "cancel"}
+                    onClick={() => void cancel()}
+                  >
+                    {busy === "cancel" ? "Cancelling…" : "Yes, cancel"}
+                  </button>
+                </div>
               </div>
             ) : (
-              <span />
+              <>
+                {canEditSeats ? (
+                  <div className="ix-stepper" role="group" aria-label="Seats available">
+                    <button
+                      type="button"
+                      className="ix-step"
+                      aria-label="One fewer seat available"
+                      disabled={free <= 0 || busy !== null}
+                      onClick={() => void changeSeats(Math.max(0, free - 1))}
+                    >
+                      <MinusIcon />
+                    </button>
+                    <span className="ix-stepper__value" aria-live="polite">
+                      <strong>{free}</strong>
+                      <span>{free === 1 ? "seat" : "seats"}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="ix-step"
+                      aria-label="One more seat available"
+                      disabled={free >= total || busy !== null}
+                      onClick={() => void changeSeats(Math.min(total, free + 1))}
+                    >
+                      <PlusIcon />
+                    </button>
+                  </div>
+                ) : (
+                  <span />
+                )}
+                <div className="ix-ticket__actions">
+                  {shareButton}
+                  {onCancel && (
+                    <button
+                      type="button"
+                      className="ix-btn ix-btn--danger"
+                      disabled={busy !== null}
+                      onClick={() => {
+                        setActionError("");
+                        setConfirmCancel(true);
+                      }}
+                    >
+                      Cancel ride
+                    </button>
+                  )}
+                </div>
+              </>
             )}
-            <div className="ix-ticket__actions">
-              {shareButton}
-              {onCancel && (
-                <button type="button" className="ix-btn ix-btn--danger" onClick={() => onCancel(ride.id)}>
-                  Cancel ride
-                </button>
-              )}
-            </div>
           </div>
         )}
       </article>

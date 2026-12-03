@@ -18,6 +18,7 @@ import { agoText } from "../utils/homeDisplay";
 import { cn } from "../utils/cn";
 import { TopBar } from "../components/TopBar";
 import { PageHeader } from "../components/PageHeader";
+import { Footer } from "../components/Footer";
 import { RideCard } from "../components/RideCard";
 import { ArrowIcon, BellIcon, RefreshIcon, SearchIcon, TrashIcon } from "../components/ixIcons";
 import { useApp } from "../app/AppContext";
@@ -236,6 +237,7 @@ export function AlertsPage() {
       <TopBar wideOnly />
       <PageHeader title="Watched searches" onBack={() => navigate("/app")} right={refreshButton} />
       <div className="ix-alerts">{body}</div>
+      <Footer wideOnly />
     </section>
   );
 }

@@ -11,9 +11,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { COLLEGE_LOCATIONS, TRANSIT_LOCATIONS } from "../utils/alertUtils";
 import type { Ride, VehicleType } from "../types";
 import { sanitizeDigits } from "../utils/profileUtils";
-import { fareView, formatRideDay, placeInfo } from "../utils/rideDisplay";
+import { fareView, formatRideDay, placeInfo, rideLink } from "../utils/rideDisplay";
 import { TopBar } from "../components/TopBar";
 import { PageHeader } from "../components/PageHeader";
+import { Footer } from "../components/Footer";
 import { RoutePicker, type CampusOption } from "../components/RoutePicker";
 import { DateField } from "../components/DateField";
 import { RideCard } from "../components/RideCard";
@@ -64,6 +65,11 @@ export function PostRidePage() {
   const [free, setFree] = useState(START.free);
   const [fare, setFare] = useState("");
   const [formError, setFormError] = useState("");
+  // "Ride posted" → Share: "copied" briefly after the link was copied, "failed" if that didn't work.
+  const [shareState, setShareState] = useState<"copied" | "failed" | null>(null);
+  const shareTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(shareTimer.current), []);
+  useEffect(() => setShareState(null), [lastPostedRide?.id]);
   const doneRef = useRef<HTMLElement | null>(null);
 
   // "Post a ride for …" from an empty search fills in the route and the date.
@@ -371,14 +377,34 @@ export function PostRidePage() {
             </div>
           </div>
           <div className="ix-done__actions">
-            <button type="button" className="ix-btn ix-btn--outline" onClick={() => handleShareRide(lastPostedRide)}>
-              <ShareIcon size={16} />
-              Share ride
+            <button
+              type="button"
+              className="ix-btn ix-btn--outline"
+              onClick={async () => {
+                window.clearTimeout(shareTimer.current);
+                setShareState(null);
+                const result = await handleShareRide(lastPostedRide);
+                if (result === "copied") {
+                  setShareState("copied");
+                  shareTimer.current = window.setTimeout(() => setShareState(null), 2500);
+                } else if (result === "failed") {
+                  setShareState("failed");
+                }
+              }}
+            >
+              {shareState === "copied" ? <CheckIcon size={16} /> : <ShareIcon size={16} />}
+              <span role="status">{shareState === "copied" ? "Link copied" : "Share ride"}</span>
             </button>
             <button type="button" className="ix-btn ix-btn--primary" onClick={() => navigate("/profile")}>
               View my rides
             </button>
           </div>
+          {shareState === "failed" && (
+            <p role="alert" className="ix-error">
+              Couldn't share or copy. Copy this link:{" "}
+              <span className="ix-copytext">{rideLink(window.location.origin, lastPostedRide.id)}</span>
+            </p>
+          )}
           <button type="button" className="ix-link" onClick={() => setLastPostedRide(null)}>
             Post another ride
           </button>
@@ -422,6 +448,7 @@ export function PostRidePage() {
           {submitBlock}
         </div>
       </form>
+      <Footer wideOnly />
     </section>
   );
 }
