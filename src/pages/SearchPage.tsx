@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { COLLEGE_LOCATIONS, TRANSIT_LOCATIONS, buildAlertId, MAX_ALERTS } from "../utils/alertUtils";
 import { formatRideDay, formatShortDate, placeInfo } from "../utils/rideDisplay";
 import { RideCard } from "../components/RideCard";
@@ -78,6 +79,10 @@ export function SearchPage() {
     totalSearchPages,
     setSearchPage,
   } = useApp();
+
+  // A ride opened from Home's "Leaving soon" board says so; one from a shared link is "Shared with you".
+  const location = useLocation();
+  const fromBoard = (location.state as { from?: string } | null)?.from === "leaving-soon";
 
   const [campus, setCampus] = useState("");
   const [hub, setHub] = useState<string>(DEFAULT_HUB);
@@ -159,8 +164,8 @@ export function SearchPage() {
       )}
 
       {sharedRide && (
-        <section className="ix-shared" aria-label="Shared ride">
-          <h2 className="ix-section-label">SHARED WITH YOU</h2>
+        <section className="ix-shared" aria-label={fromBoard ? "Ride leaving soon" : "Shared ride"}>
+          <h2 className="ix-section-label">{fromBoard ? "LEAVING SOON" : "SHARED WITH YOU"}</h2>
           <RideCard
             ride={sharedRide}
             dark={isDark}

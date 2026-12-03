@@ -30,6 +30,7 @@ import {
   getUserAlerts,
   createRideAlert,
   deleteRideAlert,
+  forgetLeavingSoon,
   type UserProfile,
 } from "../db";
 import {
@@ -111,6 +112,8 @@ export function useAppState() {
   const [myRides, setMyRides] = useState<Ride[]>([]);
   const [myRidesLoading, setMyRidesLoading] = useState(false);
   const [myRidesError, setMyRidesError] = useState("");
+  // True once this account's rides have loaded (Home tells "no ride planned" from "still loading").
+  const [myRidesLoaded, setMyRidesLoaded] = useState(false);
   const [dismissedNudgeIds, setDismissedNudgeIds] = useState<Set<string>>(
     new Set()
   );
@@ -133,11 +136,18 @@ export function useAppState() {
 
   useEffect(() => subscribeInstallPrompt(setInstallPrompt), []);
 
+  // The browser's install prompt can be shown only once. Whatever the answer, the banner goes;
+  // the browser offers a fresh prompt later if the app still isn't installed.
   const handleInstall = async () => {
     if (!installPrompt) return;
-    installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
-    if (outcome === "accepted") clearInstallPrompt();
+    try {
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+    } catch {
+      // This prompt was already used or withdrawn.
+    } finally {
+      clearInstallPrompt();
+    }
   };
 
   const todayISO = getLocalDateISO();
@@ -277,6 +287,7 @@ export function useAppState() {
     setUserProfile(null);
     setMyRides([]);
     setMyRidesError("");
+    setMyRidesLoaded(false);
     setDismissedNudgeIds(new Set());
     setHistoryPage(1);
     setContactStatusMessage("");
@@ -300,9 +311,10 @@ export function useAppState() {
     }
   }, [currentUser?.uid]);
 
-  // Load My Rides whenever the user navigates to /profile.
+  // Load your rides on Home (your next ride) and on /profile. They are cached for a minute
+  // (db.ts), so moving between the two doesn't download them again.
   useEffect(() => {
-    if (location.pathname !== "/profile" || !currentUser) return;
+    if ((location.pathname !== "/profile" && location.pathname !== "/app") || !currentUser) return;
     loadMyRides();
   }, [location.pathname, currentUser]);
 
@@ -380,7 +392,7 @@ export function useAppState() {
 
         if (!ride) {
           setSharedRide(null);
-          setSharedRideError("The shared ride could not be found.");
+          setSharedRideError("This ride could not be found.");
           setSearchParams({}, { replace: true });
           return;
         }
@@ -390,7 +402,7 @@ export function useAppState() {
 
         if (isCancelled || isDeparted) {
           setSharedRide(null);
-          setSharedRideError("The shared ride has departed or been cancelled.");
+          setSharedRideError("This ride has left or was cancelled.");
           setSearchParams({}, { replace: true });
           return;
         }
@@ -399,7 +411,7 @@ export function useAppState() {
         setSharedRideError("");
       } catch {
         setSharedRide(null);
-        setSharedRideError("Could not load the shared ride.");
+        setSharedRideError("Could not load this ride. Please check your connection.");
       }
     })();
   }, [searchParams]);
@@ -434,6 +446,7 @@ export function useAppState() {
   };
 
   const handleLogout = async () => {
+    forgetLeavingSoon();
     navigate("/app");
     await signOut(auth);
     // onAuthStateChanged fires and sets currentUser to null.
@@ -725,12 +738,16 @@ export function useAppState() {
   // { fresh: true } skips the one-minute ride cache (the Refresh button on the profile).
   const loadMyRides = async (options?: { fresh?: boolean }) => {
     if (!currentUser) return;
+    const uid = currentUser.uid;
     setMyRidesLoading(true);
     setMyRidesError("");
     try {
-      const rides = await getMyRidesCached(currentUser.uid, options);
+      const rides = await getMyRidesCached(uid, options);
+      if (auth.currentUser?.uid !== uid) return; // signed out or switched account meanwhile
       setMyRides(rides);
+      setMyRidesLoaded(true);
     } catch {
+      if (auth.currentUser?.uid !== uid) return;
       setMyRidesError("Could not load your rides. Please check your connection.");
     } finally {
       setMyRidesLoading(false);
@@ -935,6 +952,7 @@ export function useAppState() {
     myRides,
     myRidesLoading,
     myRidesError,
+    myRidesLoaded,
     userProfile,
     profileStatus,
     setHistoryPage,

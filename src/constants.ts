@@ -19,3 +19,13 @@ export const VEHICLE_LABELS: Record<VehicleType, string> = {
   car: "Personal Car",
   other: "Other",
 };
+
+// ── Home: "Leaving soon" ─────────────────────────────────────────────────────
+// The board on Home lists the next rides with a free seat. It asks Firestore for the next
+// LEAVING_SOON_FETCH departures (one read each) and keeps them on the device for
+// LEAVING_SOON_CACHE_MS, so opening the app again within that time costs nothing.
+// Set LEAVING_SOON_ENABLED to false to remove the board (and its reads) entirely.
+export const LEAVING_SOON_ENABLED = true;
+export const LEAVING_SOON_ROWS = 6;
+export const LEAVING_SOON_FETCH = 10;
+export const LEAVING_SOON_CACHE_MS = 15 * 60 * 1000;

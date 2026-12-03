@@ -154,7 +154,7 @@ src/
     AppContext.ts      Shares that state with every page through useApp()
   constants.ts         Allowed email domain, locations, vehicle labels, page sizes
   pages/
-    HomePage.tsx       Post a Ride / Find a Ride, account menu, install and theme controls
+    HomePage.tsx       Greeting, your next ride, Post / Find a ride, Leaving soon, install banner
     SignInPage.tsx     Google sign-in for @iitbbs.ac.in accounts
     PostRidePage.tsx   Post a ride: route, date and time, vehicle, seats, fare split, number, notes
     SearchPage.tsx     Search, results, shared-ride links, and watching a search
@@ -166,6 +166,7 @@ src/
     PageHeader.tsx     Redesigned pages: back button and title
     TopBar.tsx         Theme toggle, IITransit, the watched-searches bell and your avatar
     RoutePicker.tsx    Campus place + transit hub tiles, with the swap button
+    LeavingSoon.tsx    Home's board of the next rides with a free seat (cached on the device)
     DateField.tsx      Date/time field shown the Indian way; opens the phone's own picker
     Pager.tsx          Page numbers for long lists
     ProtectedRoute.tsx Sends signed-out visitors to the sign-in page
@@ -188,6 +189,7 @@ src/
     rideDisplay.ts     How a ride is shown: station codes, status, seats, fare split, Indian dates
     routeQuery.ts      Which rides to fetch: only those at the searched transit hub
     pageWindow.ts      Which page numbers to show
+    homeDisplay.ts     Home's greeting and the Leaving soon board's rows and saved copy
     dates.ts           "Now", today's date, and ride date formats, from server-corrected time
     cn.ts              Tailwind class merger utility
   landing/

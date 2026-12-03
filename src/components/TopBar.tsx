@@ -3,7 +3,8 @@
 //
 // The top bar: light/dark toggle on the left, IITransit in the centre, and on the right the
 // watched-searches bell (with its new-match count) and your avatar, or Sign in when signed out.
-// `wideOnly` hides it on phones, where sub-pages show only their back header.
+// `wideOnly` hides it on phones, where sub-pages show only their back header. While Firebase is
+// still checking the sign-in, the right side stays empty instead of flashing "Sign in".
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { Avatar } from "./Avatar";
@@ -12,7 +13,7 @@ import { useApp } from "../app/AppContext";
 import { BellIcon, MoonIcon, SignInIcon, SunIcon } from "./ixIcons";
 
 export function TopBar({ wideOnly = false }: { wideOnly?: boolean }) {
-  const { isDark, setIsDark, currentUser, alerts, unreadAlertCount, navigate } = useApp();
+  const { isDark, setIsDark, currentUser, authLoading, alerts, unreadAlertCount, navigate } = useApp();
 
   return (
     <header className={cn("ix-topbar", wideOnly && "ix-topbar--wide")}>
@@ -43,7 +44,9 @@ export function TopBar({ wideOnly = false }: { wideOnly?: boolean }) {
       </a>
 
       <div className="ix-topbar__right">
-        {currentUser ? (
+        {authLoading && !currentUser ? (
+          <span className="ix-topbar__pending" aria-hidden="true" />
+        ) : currentUser ? (
           <>
             {alerts.length > 0 && (
               <button

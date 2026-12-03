@@ -1,225 +1,222 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/pages/HomePage.tsx
 //
-// Home: the Post a Ride / Find a Ride choice, account menu, install and theme controls.
-// State and handlers come from useApp() (src/app/useAppState.tsx).
+// Home (/app): the top bar, a greeting, your next ride, Post a ride and Find a ride, the
+// "Leaving soon" board, the install banner and the footer.
+// State and handlers come from useApp() (src/app/useAppState.tsx). Your rides are loaded on
+// Home as well as on Profile, and cached for a minute (db.ts), to show your next one.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { Avatar } from "../components/Avatar";
-import { SunIconSmall, MoonIconSmall, BellIcon, Linkedin, FeedbackIcon } from "../components/icons";
-import { cn } from "../utils/cn";
+import { useEffect, useState, type MouseEvent } from "react";
+import { TopBar } from "../components/TopBar";
+import { RideCard } from "../components/RideCard";
+import { LeavingSoon } from "../components/LeavingSoon";
+import {
+  ArrowIcon,
+  ChevronRightIcon,
+  FeedbackIcon,
+  InstallIcon,
+  LinkedInIcon,
+  PlusIcon,
+  RefreshIcon,
+  SearchIcon,
+} from "../components/ixIcons";
 import { useApp } from "../app/AppContext";
+import { LEAVING_SOON_ENABLED } from "../constants";
+import { isReturningUser } from "../returningUser";
+import { getLocalDateISO, nowSeconds } from "../utils/dates";
+import { getTrueTime } from "../utils/timeUtils";
+import { partitionRides } from "../utils/profileUtils";
+import { firstName, greetingFor, nextRideLine } from "../utils/homeDisplay";
+
+const FEEDBACK_URL = "https://forms.gle/tfoRdKjGRmBJkwSM9";
+const LINKEDIN_URL = "https://www.linkedin.com/in/dattarajdhatbale/";
+const TAGLINE = "Split the ride. Save the fare.";
+
+// A plain click opens the page in the app; a click with a modifier key (new tab) is left to the browser.
+function isPlainClick(e: MouseEvent) {
+  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+}
 
 export function HomePage() {
   const {
-    setIsDark,
+    navigate,
     isDark,
+    currentUser,
+    authLoading,
+    myRides,
+    myRidesLoaded,
+    myRidesError,
+    loadMyRides,
     installPrompt,
     handleInstall,
-    currentUser,
-    alerts,
-    unreadAlertCount,
-    navigate,
-    btnMain,
-    cardBg,
   } = useApp();
 
+  // Re-render every 30 seconds, so the greeting, "leaves in N min" and your next ride stay current.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => t + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const goTo = (path: string) => (e: MouseEvent) => {
+    if (!isPlainClick(e)) return;
+    e.preventDefault();
+    navigate(path);
+  };
+
+  const nowSec = nowSeconds();
+  const todayISO = getLocalDateISO();
+  const signedIn = !!currentUser;
+  // While Firebase is still checking the sign-in, someone who has signed in here before most
+  // likely still is: show the signed-in layout's placeholders instead of flashing the signed-out one.
+  const pending = authLoading && isReturningUser();
+
+  const nextRide = signedIn ? partitionRides(myRides, nowSec).nextRide : null;
+  const name = signedIn ? firstName(currentUser?.displayName) : "";
+  const hello = greetingFor(new Date(getTrueTime()).getHours());
+
+  let subline: string;
+  if (authLoading) subline = TAGLINE;
+  else if (!signedIn) subline = `${TAGLINE} Sign in with your institute account to post or find a ride.`;
+  else if (nextRide)
+    subline = nextRideLine(
+      { to: nextRide.to, date: nextRide.date, time: nextRide.time, departureSeconds: nextRide.departureAt.seconds },
+      nowSec,
+      todayISO,
+    );
+  else subline = TAGLINE;
+
+  // ── Your next ride ──────────────────────────────────────────────────────────
+  let nextCard = null;
+  if (pending || (signedIn && !myRidesLoaded && !myRidesError)) {
+    nextCard = (
+      <section className="ix-next" aria-label="Your next ride" aria-busy="true">
+        <span className="ix-next__label">YOUR NEXT RIDE</span>
+        <div className="ix-next__skeleton" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+      </section>
+    );
+  } else if (signedIn && nextRide) {
+    nextCard = (
+      <a className="ix-next ix-next--link" href="/profile" onClick={goTo("/profile")}>
+        <span className="ix-next__label">
+          YOUR NEXT RIDE
+          <span className="ix-next__more">
+            Your rides
+            <ChevronRightIcon size={15} />
+          </span>
+        </span>
+        <RideCard ride={nextRide} dark={isDark} showActions compact />
+      </a>
+    );
+  } else if (signedIn && !myRidesLoaded && myRidesError) {
+    nextCard = (
+      <section className="ix-next" aria-label="Your next ride">
+        <span className="ix-next__label">YOUR NEXT RIDE</span>
+        <div className="ix-next__body">
+          <p className="ix-next__text">Couldn't load your rides. Check your connection.</p>
+          <button type="button" className="ix-btn ix-btn--outline" onClick={() => void loadMyRides()}>
+            <RefreshIcon size={16} />
+            Try again
+          </button>
+        </div>
+      </section>
+    );
+  } else if (signedIn) {
+    nextCard = (
+      <section className="ix-next" aria-label="Your next ride">
+        <span className="ix-next__label">YOUR NEXT RIDE</span>
+        <div className="ix-next__body">
+          <div className="ix-next__blank" aria-hidden="true">
+            <span>Campus</span>
+            <span className="ix-next__dash">
+              <span />
+              <ArrowIcon size={16} />
+            </span>
+            <span>?</span>
+          </div>
+          <div>
+            <h2 className="ix-next__title">No ride planned yet</h2>
+            <p className="ix-next__text">
+              {LEAVING_SOON_ENABLED ? "Post your ride or join one below." : "Post your ride or find one."} Your next
+              trip will show up here, with its time and seats.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <section className="mx-auto flex w-full max-w-6xl animate-rise flex-col">
-      <nav className="mb-12 flex items-center justify-between">
-        {/* Theme toggle */}
-        <button
-          type="button"
-          aria-label="Toggle theme"
-          onClick={() => setIsDark((p) => !p)}
-          style={{
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-            width: 74,
-            height: 36,
-            padding: 3,
-            borderRadius: 999,
-            cursor: 'pointer',
-            flexShrink: 0,
-            background: isDark ? '#0f172a' : '#e2e8f0',
-            border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}`,
-            transition: 'background 200ms ease, border-color 200ms ease',
-          }}
-        >
-          {/* knob — slides left (light) or right (dark) */}
-          <span style={{
-            position: 'absolute',
-            left: 3,
-            top: 3,
-            width: 30,
-            height: 30,
-            borderRadius: '50%',
-            background: isDark ? '#1e3a5f' : '#ffffff',
-            transform: `translateX(${isDark ? '38px' : '0px'})`,
-            transition: 'transform 200ms ease, background 200ms ease',
-            boxShadow: isDark
-              ? '0 0 8px rgba(59,130,246,0.35)'
-              : '0 1px 4px rgba(0,0,0,0.15)',
-          }} />
-          {/* sun — left half */}
-          <span style={{
-            position: 'relative', zIndex: 1,
-            width: 34, height: 30,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <SunIconSmall active={!isDark} />
-          </span>
-          {/* moon — right half */}
-          <span style={{
-            position: 'relative', zIndex: 1,
-            width: 34, height: 30,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <MoonIconSmall active={isDark} />
-          </span>
-        </button>
+    <section className="ix-page ix-home animate-rise">
+      <TopBar />
 
-        {/* Install App */}
-        {installPrompt && (
-          <button
-            type="button"
-            onClick={handleInstall}
-            className={cn(
-              "rounded-full px-4 py-1.5 text-sm font-semibold transition-all",
-              isDark
-                ? "bg-[#7C3AED] text-white hover:bg-[#8B5CF6]"
-                : "bg-[#aa82bc] text-white hover:bg-[#9d74b2]",
-            )}
-          >
-            Install App
-          </button>
-        )}
+      <div className={nextCard ? "ix-home__hero" : "ix-home__hero ix-home__hero--solo"}>
+        <div className="ix-home__greet">
+          <h1>{name ? `${hello}, ${name}` : hello}</h1>
+          <p>{subline}</p>
+        </div>
 
-        {/* Auth area */}
-        {currentUser ? (
-          <div className="flex items-center gap-3">
-            {alerts.length > 0 && (
-              <button
-                type="button"
-                aria-label={unreadAlertCount > 0 ? `Alerts, ${unreadAlertCount} new` : "Alerts"}
-                onClick={() => navigate("/alerts")}
-                className={cn(
-                  "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]/50",
-                  isDark
-                    ? "bg-[#121A2E] text-[#F8FAFC] border border-[rgba(255,255,255,0.06)] hover:bg-[#1a2540]"
-                    : "bg-white/80 text-slate-700 border border-[#ddd2ea] hover:bg-white"
-                )}
-              >
-                <BellIcon className="h-5 w-5" />
-                {unreadAlertCount > 0 && (
-                  <span
-                    className={cn(
-                      "absolute top-1 right-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white dark:ring-[#0B1020]",
-                      isDark ? "ring-[#0B1020]" : "ring-white"
-                    )}
-                  />
-                )}
-              </button>
-            )}
+        {nextCard}
 
-            <button
-              type="button"
-              aria-label="Open profile"
-              onClick={() => navigate("/profile")}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]/50"
-            >
-              <Avatar
-                photoURL={currentUser.photoURL}
-                name={currentUser.displayName}
-                email={currentUser.email}
-                className="h-9 w-9"
-              />
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => navigate("/auth")}
-            className={cn("rounded-full px-5 py-2 text-sm font-semibold transition-all", btnMain)}
-          >
-            Sign In
-          </button>
-        )}
-      </nav>
-
-      <div className="mb-14 text-center">
-        <h1 className={cn(
-          "mb-0 font-['Space_Grotesk'] font-bold tracking-tighter text-6xl md:text-8xl",
-          isDark
-            ? "bg-gradient-to-br from-[#a78bfa] via-[#8B5CF6] to-[#7C3AED] bg-clip-text text-transparent"
-            : "text-indigo-950"
-        )}>
-          IITransit
-        </h1>
-        <p className={cn(
-          "mb-10 font-['Inter'] text-base md:text-xl font-normal tracking-normal",
-          isDark ? "text-slate-400" : "text-slate-600"
-        )}>
-          Split the ride. Save the fare
-        </p>
-      </div>
-
-      <div className="grid gap-5 pb-5 md:grid-cols-2">
-        {[
-          { label: "Post a Ride", sub: "Offer a ride to others", target: "/post", accent: btnMain },
-          { label: "Search Rides", sub: "Find available rides", target: "/search", accent: btnMain },
-        ].map(({ label, sub, target, accent }) => (
-          <div key={target} className={cn("rounded-3xl p-8 text-center shadow-lg hover:shadow-2xl transition-shadow", cardBg)}>
-            <p className={cn("mx-auto mb-7 text-xl md:text-3xl font-semibold", isDark ? "text-[#F8FAFC]" : "text-slate-800")}>{sub}</p>
-            <button
-              type="button"
-              onClick={() => navigate(target)}
-              className={cn("rounded-full px-8 py-4 text-2xl font-bold transition-all hover:-translate-y-0.5", accent)}
-            >
-              {label}
-            </button>
-          </div>
-        ))}
-      </div>
-
-      {/* ── Footer ── */}
-      <footer className={cn(
-        "mt-8 flex flex-row items-center justify-between px-4 py-4 border-t",
-        isDark
-          ? "border-[rgba(255,255,255,0.06)]"
-          : "border-[rgba(100,70,130,0.15)]",
-      )}>
-        {/* Left — empty for balance */}
-        <div className="flex-1 sm:flex-none sm:w-48" />
-
-        {/* Center — attribution */}
-        <a 
-          href="https://www.linkedin.com/in/dattarajdhatbale/" 
-          target="_blank" 
-          rel="noopener noreferrer"
-          className={`inline-flex items-center justify-center transition-colors shrink-0 ${isDark ? "text-blue-400 hover:text-blue-300" : "text-[#0A66C2] hover:text-[#004182]"}`}
-          aria-label="Creator's LinkedIn"
-        >
-          <Linkedin className="h-5 w-5"/>
-        </a>
-
-        {/* Right — feedback button */}
-        <div className="flex flex-1 sm:flex-none justify-end sm:w-48">
-          <a href="https://forms.gle/tfoRdKjGRmBJkwSM9"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={cn(
-              "inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all hover:opacity-90 whitespace-nowrap",
-              isDark
-                ? "bg-[#7C3AED] text-white"
-                : "bg-[#5a3d7a] text-white",
-            )}
-          >
-            <FeedbackIcon />
-            / 💡/ 🐛
+        <div className="ix-home__actions">
+          <a className="ix-btn ix-btn--primary" href="/post" onClick={goTo("/post")}>
+            <PlusIcon />
+            Post a ride
+          </a>
+          <a className="ix-btn ix-btn--outline ix-btn--card" href="/search" onClick={goTo("/search")}>
+            <SearchIcon />
+            Find a ride
           </a>
         </div>
+      </div>
+
+      {LEAVING_SOON_ENABLED &&
+        (pending ? (
+          <section className="ix-board" aria-label="Rides leaving soon" aria-busy="true">
+            <div className="ix-board__head">
+              <span className="ix-board__title">LEAVING SOON</span>
+            </div>
+            <div className="ix-board__skeleton" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+              <span />
+            </div>
+          </section>
+        ) : authLoading ? null : (
+          <LeavingSoon />
+        ))}
+
+      {installPrompt && (
+        <div className="ix-install">
+          <span className="ix-install__icon">
+            <InstallIcon />
+          </span>
+          <span className="ix-install__text">
+            <strong>Install IITransit</strong>
+            <span>Open it from your home screen, like an app.</span>
+          </span>
+          <button type="button" className="ix-btn ix-btn--primary" onClick={() => void handleInstall()}>
+            Install
+          </button>
+        </div>
+      )}
+
+      <footer className="ix-footer">
+        <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
+          <FeedbackIcon size={16} />
+          Send feedback
+        </a>
+        <span aria-hidden="true">·</span>
+        <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" title="The creator on LinkedIn">
+          <LinkedInIcon size={16} />
+          LinkedIn
+        </a>
       </footer>
     </section>
   );

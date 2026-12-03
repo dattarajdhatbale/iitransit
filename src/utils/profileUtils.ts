@@ -17,16 +17,19 @@ export function partitionRides(
   const future: Ride[] = [];
   const history: Ride[] = [];
 
+  // A ride without a departure time (very old test data) counts as past rather than breaking the page.
+  const departure = (ride: Ride) => ride.departureAt?.seconds ?? 0;
+
   for (const ride of rides) {
-    if (ride.departureAt.seconds >= nowSeconds && ride.status !== "cancelled") {
+    if (departure(ride) >= nowSeconds && ride.status !== "cancelled") {
       future.push(ride);
     } else {
       history.push(ride);
     }
   }
 
-  future.sort((a, b) => a.departureAt.seconds - b.departureAt.seconds);
-  history.sort((a, b) => b.departureAt.seconds - a.departureAt.seconds);
+  future.sort((a, b) => departure(a) - departure(b));
+  history.sort((a, b) => departure(b) - departure(a));
 
   return {
     nextRide: future[0] ?? null,

@@ -5,7 +5,8 @@
 //   • someone else's ride (Search, Watched searches, shared links): Show contact, then
 //     WhatsApp and the number;
 //   • your own upcoming ride (Profile): a ticket with your number, the seat stepper, Share
-//     and Cancel, and how many students have viewed your number;
+//     and Cancel, and how many students have viewed your number; with `compact` (Home's
+//     "Your next ride"), just the ticket's details, without the number or the controls;
 //   • your own past or cancelled ride (Profile history): a stamped stub.
 // How a ride is described (codes, status, seats, fare, dates) lives in utils/rideDisplay.ts.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -57,6 +58,9 @@ type RideCardProps = {
   // Own upcoming rides: how many students have viewed the number, and hiding that note.
   viewCount?: number;
   onDismissViews?: (id: string) => void;
+  // Own upcoming ride on Home: the ticket's details only (no number, so no read for it, and no
+  // buttons, so the whole card can be one link).
+  compact?: boolean;
 };
 
 const hubClass = (place: PlaceInfo) => (place.hub ? `ix-hub-${place.hub}` : undefined);
@@ -73,6 +77,7 @@ export function RideCard({
   onRevealContact,
   viewCount = 0,
   onDismissViews,
+  compact = false,
 }: RideCardProps) {
   const [contact, setContact] = useState<string | null>(null);
   const [contactLoading, setContactLoading] = useState(false);
@@ -107,10 +112,11 @@ export function RideCard({
     }
   };
 
-  // Your own upcoming rides show your number straight away (past ones don't need it).
+  // Your own upcoming rides show your number straight away (past ones and Home's compact
+  // ticket don't need it).
   useEffect(() => {
-    if (isOwnUpcoming) void loadContact();
-  }, [isOwnUpcoming, ride.id]);
+    if (isOwnUpcoming && !compact) void loadContact();
+  }, [isOwnUpcoming, compact, ride.id]);
 
   useEffect(() => {
     if (highlight) setFlash(true);
@@ -196,7 +202,10 @@ export function RideCard({
     const canEditSeats = hasSeatNumbers(ride) && !!onUpdateSeats;
     const showViews = viewCount > 0 && ride.status === "active";
     return (
-      <article id={`ride-${ride.id}`} className={cn("ix-ticket", routeHub && hubClass(routeHub))}>
+      <article
+        id={compact ? undefined : `ride-${ride.id}`}
+        className={cn("ix-ticket", compact && "ix-ticket--compact", routeHub && hubClass(routeHub))}
+      >
         <div className="ix-ticket__main">
           <div className="ix-ticket__head">
             <span>
@@ -227,13 +236,15 @@ export function RideCard({
 
           {ride.notes && <p className="ix-note">“{ride.notes}”</p>}
 
-          <span className="ix-yours">
-            <PhoneIcon size={14} />
-            Your number on this ride:{" "}
-            <span className="ix-number">{contact ? formatPhone(contact) : contactLoading ? "…" : "—"}</span>
-          </span>
+          {!compact && (
+            <span className="ix-yours">
+              <PhoneIcon size={14} />
+              Your number on this ride:{" "}
+              <span className="ix-number">{contact ? formatPhone(contact) : contactLoading ? "…" : "—"}</span>
+            </span>
+          )}
 
-          {showViews && (
+          {!compact && showViews && (
             <div className="ix-nudge">
               <EyeIcon />
               <span>
@@ -256,44 +267,46 @@ export function RideCard({
           {error}
         </div>
 
-        <div className="ix-ticket__stub">
-          {canEditSeats ? (
-            <div className="ix-stepper" role="group" aria-label="Seats available">
-              <button
-                type="button"
-                className="ix-step"
-                aria-label="One fewer seat available"
-                disabled={free <= 0}
-                onClick={() => onUpdateSeats?.(ride.id, Math.max(0, free - 1))}
-              >
-                <MinusIcon />
-              </button>
-              <span className="ix-stepper__value" aria-live="polite">
-                <strong>{free}</strong>
-                <span>{free === 1 ? "seat" : "seats"}</span>
-              </span>
-              <button
-                type="button"
-                className="ix-step"
-                aria-label="One more seat available"
-                disabled={free >= total}
-                onClick={() => onUpdateSeats?.(ride.id, Math.min(total, free + 1))}
-              >
-                <PlusIcon />
-              </button>
-            </div>
-          ) : (
-            <span />
-          )}
-          <div className="ix-ticket__actions">
-            {shareButton}
-            {onCancel && (
-              <button type="button" className="ix-btn ix-btn--danger" onClick={() => onCancel(ride.id)}>
-                Cancel ride
-              </button>
+        {!compact && (
+          <div className="ix-ticket__stub">
+            {canEditSeats ? (
+              <div className="ix-stepper" role="group" aria-label="Seats available">
+                <button
+                  type="button"
+                  className="ix-step"
+                  aria-label="One fewer seat available"
+                  disabled={free <= 0}
+                  onClick={() => onUpdateSeats?.(ride.id, Math.max(0, free - 1))}
+                >
+                  <MinusIcon />
+                </button>
+                <span className="ix-stepper__value" aria-live="polite">
+                  <strong>{free}</strong>
+                  <span>{free === 1 ? "seat" : "seats"}</span>
+                </span>
+                <button
+                  type="button"
+                  className="ix-step"
+                  aria-label="One more seat available"
+                  disabled={free >= total}
+                  onClick={() => onUpdateSeats?.(ride.id, Math.min(total, free + 1))}
+                >
+                  <PlusIcon />
+                </button>
+              </div>
+            ) : (
+              <span />
             )}
+            <div className="ix-ticket__actions">
+              {shareButton}
+              {onCancel && (
+                <button type="button" className="ix-btn ix-btn--danger" onClick={() => onCancel(ride.id)}>
+                  Cancel ride
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </article>
     );
   }

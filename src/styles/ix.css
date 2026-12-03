@@ -1246,3 +1246,426 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 .ix-done__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ix-done__actions .ix-btn { min-height: 46px; }
 .ix-done .ix-link { align-self: center; min-height: 40px; color: var(--ix-text); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Home (D4)
+═══════════════════════════════════════════════════════════════════════════ */
+
+/* Loading placeholders */
+@keyframes ix-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.ix-topbar__pending { width: 44px; height: 44px; }
+
+/* Greeting, your next ride, and the two main buttons. On wide screens the next ride sits on the
+   right of the greeting and buttons. */
+.ix-home__hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "greet" "next" "actions";
+  gap: 18px;
+}
+.ix-home__hero--solo { grid-template-areas: "greet" "actions"; }
+.ix-home__greet { grid-area: greet; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ix-home__greet h1 {
+  margin: 0;
+  font-family: var(--ix-head);
+  font-weight: 650;
+  font-size: 26px;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--ix-ink);
+  text-wrap: balance;
+}
+.ix-home__greet p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--ix-text); }
+.ix-home__actions {
+  grid-area: actions;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.ix-home__actions .ix-btn { min-height: 52px; border-radius: 14px; font-size: 15px; }
+.ix-btn--card { background: var(--ix-card); }
+.ix-btn--card:hover:not(:disabled) { background: var(--ix-track); }
+
+@media (min-width: 900px) {
+  .ix-home__hero {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 440px);
+    grid-template-areas: "greet next" "actions next";
+    grid-template-rows: auto auto;
+    align-content: center;
+    column-gap: 32px;
+    row-gap: 22px;
+  }
+  .ix-home__hero--solo {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "greet" "actions";
+  }
+  .ix-home__greet { align-self: end; gap: 8px; }
+  .ix-home__greet h1 { font-size: 44px; }
+  .ix-home__greet p { font-size: 17px; }
+  .ix-home__actions { align-self: start; display: flex; flex-wrap: wrap; gap: 12px; }
+  .ix-home__actions .ix-btn { padding: 0 22px; }
+}
+
+/* Your next ride */
+.ix-next {
+  grid-area: next;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 20px;
+  background: var(--ix-card);
+  box-shadow: var(--ix-shadow);
+  color: var(--ix-ink);
+  text-decoration: none;
+}
+.ix-next__label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--ix-quiet);
+}
+.ix-next__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ix-text);
+}
+.ix-next--link { transition: box-shadow 150ms ease, transform 150ms ease; }
+.ix-next--link:hover { transform: translateY(-1px); }
+.ix-next--link:hover .ix-next__more { color: var(--ix-ink); }
+.ix-next--link:focus-visible { outline: 2px solid var(--ix-focus); outline-offset: 3px; }
+.ix-next__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px 18px;
+}
+.ix-next__blank {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--ix-line);
+  font-family: var(--ix-mono);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--ix-quiet);
+}
+.ix-next__dash { display: flex; align-items: center; }
+.ix-next__dash > span { flex: 1; border-top: 2px dashed var(--ix-line); }
+.ix-next__title {
+  margin: 0;
+  font-family: var(--ix-head);
+  font-weight: 650;
+  font-size: 17px;
+  color: var(--ix-ink);
+}
+.ix-next__text { margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--ix-text); }
+.ix-next__body > .ix-next__text { margin: 0; }
+.ix-next__skeleton { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 18px; }
+.ix-next__skeleton span {
+  display: block;
+  height: 14px;
+  border-radius: 8px;
+  background: var(--ix-track);
+  animation: ix-pulse 1.4s ease-in-out infinite;
+}
+.ix-next__skeleton span:nth-child(1) { width: 45%; }
+.ix-next__skeleton span:nth-child(2) { height: 30px; }
+.ix-next__skeleton span:nth-child(3) { width: 70%; }
+
+/* The ticket inside the next-ride card: no tear-off stub, no shadow of its own. */
+.ix-ticket--compact { filter: none; }
+.ix-ticket--compact .ix-ticket__main {
+  padding-top: 12px;
+  border-radius: 0 0 20px 20px;
+  background: transparent;
+  -webkit-mask: none;
+  mask: none;
+}
+
+/* ── Leaving soon: the departures board (dark in both themes) ────────────── */
+.ix-board {
+  /* Hub codes on the dark board use the dark theme's brighter hub colours. */
+  --ix-bbs: #8DB1FF;
+  --ix-kur: #5FD6C8;
+  --ix-bbi: #F0A43A;
+  --ix-isbt: #EB8FE3;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 14px 14px 10px;
+  border-radius: 18px;
+  background: var(--ix-board);
+  color: var(--ix-board-ink);
+  font-family: var(--ix-font);
+}
+.ix-board__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 10px;
+}
+.ix-board__title {
+  margin: 0;
+  font-family: var(--ix-mono);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: var(--ix-board-ink);
+}
+.ix-board__count { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ix-board-quiet); }
+.ix-board__dot { width: 7px; height: 7px; border-radius: 999px; background: var(--ix-board-time); }
+
+/* Columns: WHEN · TO · FROM · SEATS on phones; VEHICLE and EACH join on wide screens. */
+.ix-board__cols,
+.ix-board__row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 52px 40px;
+  gap: 8px;
+  align-items: center;
+}
+.ix-board__cols {
+  padding: 0 2px 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--ix-board-quiet);
+}
+.ix-board__vehicle,
+.ix-board__each { display: none; }
+.ix-board__seats { text-align: right; }
+.ix-board__rows { margin: 0; padding: 0; list-style: none; }
+.ix-board__row {
+  padding: 8px 2px;
+  border-top: 1px solid var(--ix-board-line);
+  color: var(--ix-board-ink);
+  text-decoration: none;
+}
+.ix-board__row:hover { background: rgba(255, 255, 255, 0.05); }
+.ix-board__row:focus-visible { outline: 2px solid var(--ix-board-time); outline-offset: -2px; }
+.ix-board__when { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.ix-board__time {
+  font-family: var(--ix-mono);
+  font-weight: 700;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ix-board-time);
+}
+.ix-board__day { font-size: 10.5px; color: var(--ix-board-quiet); white-space: nowrap; }
+.ix-board__to { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.ix-board__code {
+  flex: none;
+  max-width: 100%;
+  font-family: var(--ix-mono);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--ix-board-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ix-board__name {
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ix-board-quiet);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ix-board__from {
+  min-width: 0;
+  font-family: var(--ix-mono);
+  font-size: 13px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.ix-board__code[class*="ix-hub-"],
+.ix-board__from[class*="ix-hub-"] { color: var(--hub); }
+.ix-board__row .ix-board__seats {
+  font-family: var(--ix-mono);
+  font-weight: 700;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.ix-board__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 2px;
+  padding: 8px 2px 2px;
+  border-top: 1px solid var(--ix-board-line);
+}
+.ix-board__updated {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  font-size: 12px;
+  color: var(--ix-board-quiet);
+}
+.ix-board__refresh {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ix-board-ink);
+  cursor: pointer;
+}
+.ix-board__refresh:hover { background: rgba(255, 255, 255, 0.08); }
+.ix-board__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ix-board-ink);
+  text-decoration: none;
+}
+.ix-board__all:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ix-board__note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 2px 8px;
+  border-top: 1px solid var(--ix-board-line);
+}
+.ix-board__note p { margin: 0; font-size: 14px; line-height: 1.45; }
+.ix-board__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--ix-board-time);
+  color: var(--ix-on-board-time);
+  font-family: var(--ix-font);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ix-board__action:hover { filter: brightness(1.06); }
+.ix-board__skeleton { display: flex; flex-direction: column; }
+.ix-board__skeleton span {
+  display: block;
+  height: 44px;
+  border-top: 1px solid var(--ix-board-line);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0 22%, transparent 22% 28%, rgba(255, 255, 255, 0.05) 28% 70%, transparent 70%) 2px 50% / calc(100% - 4px) 14px no-repeat;
+  animation: ix-pulse 1.4s ease-in-out infinite;
+}
+.ix-board__refresh:focus-visible,
+.ix-board__all:focus-visible,
+.ix-board__action:focus-visible { outline: 2px solid var(--ix-board-time); outline-offset: 2px; }
+
+/* Very narrow phones: the station's name gives way to its code. */
+@media (max-width: 360px) {
+  .ix-board__name { display: none; }
+}
+
+@media (min-width: 900px) {
+  .ix-board { padding: 18px 20px 12px; border-radius: 20px; }
+  .ix-board__title { font-size: 14px; }
+  .ix-board__cols,
+  .ix-board__row {
+    grid-template-columns: 150px minmax(0, 1.6fr) 90px minmax(0, 1fr) 70px 100px;
+    gap: 12px;
+  }
+  .ix-board__row { padding: 11px 2px; }
+  .ix-board__vehicle,
+  .ix-board__each { display: block; }
+  .ix-board__row .ix-board__vehicle { font-size: 14px; color: var(--ix-board-quiet); }
+  .ix-board__each { text-align: right; }
+  .ix-board__row .ix-board__each {
+    font-family: var(--ix-mono);
+    font-weight: 700;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .ix-board__when { flex-direction: row; align-items: baseline; gap: 8px; }
+  .ix-board__time { font-size: 18px; }
+  .ix-board__day { font-size: 12px; }
+  .ix-board__code { font-size: 16px; }
+  .ix-board__name { font-size: 14px; }
+  .ix-board__from { font-size: 14px; }
+}
+
+/* Install IITransit */
+.ix-install {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--ix-card);
+  border: 1px solid var(--ix-line);
+}
+.ix-install__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--ix-track);
+  color: var(--ix-ink);
+}
+.ix-install__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ix-install__text strong { font-size: 14px; font-weight: 600; color: var(--ix-ink); }
+.ix-install__text span { font-size: 12.5px; line-height: 1.35; color: var(--ix-text); }
+.ix-install .ix-btn { flex: none; }
+
+/* Footer */
+.ix-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding-top: 4px;
+  font-size: 13px;
+  color: var(--ix-quiet);
+}
+.ix-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  color: var(--ix-text);
+  text-decoration: none;
+}
+.ix-footer a:hover { color: var(--ix-ink); text-decoration: underline; text-underline-offset: 3px; }
+.ix-footer a:focus-visible { outline: 2px solid var(--ix-focus); outline-offset: 2px; border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ix-next__skeleton span,
+  .ix-board__skeleton span { animation: none; }
+  .ix-next--link { transition: none; }
+  .ix-next--link:hover { transform: none; }
+}
