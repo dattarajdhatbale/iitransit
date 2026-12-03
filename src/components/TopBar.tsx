@@ -5,6 +5,7 @@
 // watched-searches bell (with its new-match count) and your avatar, or Sign in when signed out.
 // `wideOnly` hides it on phones, where sub-pages show only their back header. While Firebase is
 // still checking the sign-in, the right side stays empty instead of flashing "Sign in".
+// `hideSignIn` leaves out the Sign in button (on the sign-in page itself).
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { Avatar } from "./Avatar";
@@ -12,7 +13,7 @@ import { cn } from "../utils/cn";
 import { useApp } from "../app/AppContext";
 import { BellIcon, MoonIcon, SignInIcon, SunIcon } from "./ixIcons";
 
-export function TopBar({ wideOnly = false }: { wideOnly?: boolean }) {
+export function TopBar({ wideOnly = false, hideSignIn = false }: { wideOnly?: boolean; hideSignIn?: boolean }) {
   const { isDark, setIsDark, currentUser, authLoading, alerts, unreadAlertCount, navigate } = useApp();
 
   return (
@@ -72,6 +73,8 @@ export function TopBar({ wideOnly = false }: { wideOnly?: boolean }) {
               <Avatar photoURL={currentUser.photoURL} name={currentUser.displayName} email={currentUser.email} />
             </button>
           </>
+        ) : hideSignIn ? (
+          <span className="ix-topbar__pending" aria-hidden="true" />
         ) : (
           <button type="button" className="ix-btn ix-btn--primary" onClick={() => navigate("/auth")}>
             <SignInIcon size={16} />

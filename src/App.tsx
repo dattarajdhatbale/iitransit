@@ -22,7 +22,6 @@ import "@fontsource-variable/onest";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles/ix.css";
 import { Routes, Route, Navigate } from "react-router-dom";
-import { RideCard } from "./components/RideCard";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AlertsPage } from "./pages/AlertsPage";
 import { HomePage } from "./pages/HomePage";
@@ -35,25 +34,7 @@ import { useAppState } from "./app/useAppState";
 
 function App() {
   const app = useAppState();
-  const {
-    isDark,
-    currentUser,
-    authLoading,
-    alerts,
-    alertMatches,
-    alertsLoading,
-    alertsError,
-    cardBg,
-    heading,
-    muted,
-    btnMain,
-    btnCyan,
-    handleShareRide,
-    handleRevealContact,
-    handleDeleteAlert,
-    handleAlertSeen,
-    fetchAlertsData,
-  } = app;
+  const { currentUser, authLoading } = app;
 
   return (
     <AppContext.Provider value={app}>
@@ -124,33 +105,7 @@ function App() {
             path="/alerts"
             element={
               <ProtectedRoute currentUser={currentUser} authLoading={authLoading}>
-                <AlertsPage
-                  alerts={alerts}
-                  alertMatches={alertMatches}
-                  uid={currentUser?.uid ?? ""}
-                  loading={alertsLoading}
-                  error={alertsError}
-                  isDark={isDark}
-                  cardBg={cardBg}
-                  heading={heading}
-                  muted={muted}
-                  btnMain={btnMain}
-                  btnCyan={btnCyan}
-                  renderRide={(ride) => (
-                    <RideCard
-                      key={ride.id}
-                      ride={ride}
-                      dark={isDark}
-                      onShare={handleShareRide}
-                      onRevealContact={handleRevealContact}
-                    />
-                  )}
-                  onDelete={handleDeleteAlert}
-                  onSeen={handleAlertSeen}
-                  onRefresh={() => {
-                    if (currentUser?.uid) void fetchAlertsData(currentUser.uid, { fresh: true });
-                  }}
-                />
+                <AlertsPage />
               </ProtectedRoute>
             }
           />

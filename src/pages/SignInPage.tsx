@@ -1,49 +1,70 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/pages/SignInPage.tsx
 //
-// Sign in with a Google @iitbbs.ac.in account.
+// Sign in with a Google @iitbbs.ac.in account. Why a sign-in didn't work (another account, a
+// blocked pop-up, no connection) shows here instead of in a browser alert. Someone already signed
+// in is sent on to where they were going.
 // State and handlers come from useApp() (src/app/useAppState.tsx).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { GoogleIcon } from "../components/icons";
-import { cn } from "../utils/cn";
+import { Navigate, useLocation } from "react-router-dom";
 import { ALLOWED_EMAIL_DOMAIN } from "../constants";
-import { BackButton } from "../components/BackButton";
+import { TopBar } from "../components/TopBar";
+import { PageHeader } from "../components/PageHeader";
+import { ArrowIcon, SignInIcon } from "../components/ixIcons";
 import { useApp } from "../app/AppContext";
 
 export function SignInPage() {
-  const {
-    navigate,
-    isDark,
-    cardBg,
-    heading,
-    handleAuth,
-    isAuthenticating,
-    muted,
-  } = useApp();
+  const { navigate, currentUser, handleAuth, isAuthenticating, authError } = useApp();
+  const location = useLocation();
+
+  if (currentUser) {
+    const from = (location.state as { from?: { pathname: string; search?: string } } | null)?.from;
+    return <Navigate to={from ? `${from.pathname}${from.search || ""}` : "/app"} replace />;
+  }
 
   return (
-    <section className="mx-auto flex min-h-[85vh] w-full max-w-4xl animate-rise flex-col">
-      <BackButton onClick={() => navigate("/app")} dark={isDark} />
-      <div className={cn("mx-auto mt-6 w-full max-w-xl rounded-3xl p-8 text-center shadow-xl md:p-12", cardBg)}>
-        <h2 className={cn("mb-8 text-5xl font-bold", heading)}>Sign In</h2>
-        <button
-          type="button"
-          onClick={handleAuth}
-          disabled={isAuthenticating}
-          className={cn(
-            "mx-auto mb-6 inline-flex items-center gap-3 rounded-xl border px-7 py-4 text-xl font-medium transition-all",
-            isDark
-              ? "border-[rgba(255,255,255,0.08)] bg-[#1A2540] text-[#F8FAFC] hover:bg-[#1E2D4A] hover:border-[rgba(139,92,246,0.3)]"
-              : "border-[#ddd2ea] bg-white text-[#303247] hover:bg-[#f1ebf8]",
-            isAuthenticating && "cursor-not-allowed opacity-60",
+    <section className="ix-page animate-rise">
+      <TopBar wideOnly hideSignIn />
+      <PageHeader title="Sign in" onBack={() => navigate("/app")} />
+
+      <div className="ix-signin">
+        <section className="ix-panel ix-signin__card" aria-labelledby="signin-title">
+          <div className="ix-signin__route" aria-hidden="true">
+            <span>MHR</span>
+            <span className="ix-signin__dash">
+              <span />
+              <ArrowIcon />
+            </span>
+            <span className="ix-signin__to">KUR</span>
+          </div>
+
+          <div className="ix-signin__text">
+            <h2 id="signin-title">Welcome to IITransit</h2>
+            <p>Sign in with your institute Google account to post a ride, find one, and split the fare.</p>
+          </div>
+
+          {authError && (
+            <p role="alert" className="ix-error">
+              {authError}
+            </p>
           )}
-        >
-          <GoogleIcon />
-          {isAuthenticating ? "Waiting for Google…" : "Sign in with Google"}
-        </button>
-        <p className={cn("text-lg", muted)}>
-          Only <strong>@{ALLOWED_EMAIL_DOMAIN}</strong> accounts are accepted.
+
+          <button
+            type="button"
+            className="ix-btn ix-btn--primary ix-btn--block"
+            onClick={() => void handleAuth()}
+            disabled={isAuthenticating}
+            aria-busy={isAuthenticating}
+          >
+            <SignInIcon />
+            {isAuthenticating ? "Waiting for Google…" : "Continue with Google"}
+          </button>
+          <p className="ix-signin__only">Only @{ALLOWED_EMAIL_DOMAIN} accounts are accepted.</p>
+        </section>
+
+        <p className="ix-signin__note">
+          Your phone number is only shown to students who tap Show contact on a ride you post.
         </p>
       </div>
     </section>

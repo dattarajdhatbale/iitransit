@@ -56,6 +56,24 @@ import { RideCard } from "../components/RideCard";
 
 declare const showToast: any;
 
+const WRONG_ACCOUNT_MESSAGE = `That account isn't an @${ALLOWED_EMAIL_DOMAIN} address. Please sign in with your institute account.`;
+
+// What to tell someone whose Google sign-in didn't finish ("" when there is nothing to say).
+function signInErrorMessage(code: string | undefined): string {
+  switch (code) {
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request":
+    case "auth/user-cancelled":
+      return ""; // they closed the window or tapped twice: not an error
+    case "auth/popup-blocked":
+      return "Your browser blocked the Google sign-in window. Allow pop-ups for this site, then try again.";
+    case "auth/network-request-failed":
+      return "Couldn't reach Google. Check your internet connection and try again.";
+    default:
+      return "Sign-in didn't finish. Please try again.";
+  }
+}
+
 export function useAppState() {
   // ── Routing hooks ──────────────────────────────────────────────────────────
   const navigate = useNavigate();
@@ -73,6 +91,8 @@ export function useAppState() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
+  // Why the last sign-in didn't work (wrong account, blocked pop-up…), shown on the sign-in page.
+  const [authError, setAuthError] = useState("");
 
   // ── Post Ride form state ───────────────────────────────────────────────────
   const [postMessage, setPostMessage] = useState("");
@@ -105,6 +125,8 @@ export function useAppState() {
   const [creatingAlert, setCreatingAlert] = useState(false);
   const [watchMessage, setWatchMessage] = useState<{ text: string; showLink: boolean } | null>(null);
   const lastAlertCheckRef = useRef<number>(0);
+  // When the watched searches were last checked (ms, 0 = not yet), shown on the Watched searches page.
+  const [alertsCheckedAt, setAlertsCheckedAt] = useState(0);
   const inFlightUidRef = useRef<string | null>(null);
   const refetchAfterRef = useRef<boolean>(false);
 
@@ -186,6 +208,7 @@ export function useAppState() {
         setAlertsLoaded(true);
         setAlertsError(false);
         lastAlertCheckRef.current = Date.now();
+        setAlertsCheckedAt(lastAlertCheckRef.current);
         return {};
       }
 
@@ -216,6 +239,7 @@ export function useAppState() {
       setAlertsLoaded(true);
       setAlertsError(false);
       lastAlertCheckRef.current = Date.now();
+      setAlertsCheckedAt(lastAlertCheckRef.current);
       return newMatches;
     } catch {
       if (auth.currentUser?.uid === uid) {
@@ -252,11 +276,13 @@ export function useAppState() {
         // Double-check domain even here in case someone manually
         // fiddles with the provider config.
         if (!email.endsWith(`@${ALLOWED_EMAIL_DOMAIN}`)) {
+          // Signing out fires this listener again with no user, which ends the loading state.
           signOut(auth);
-          alert(`Only @${ALLOWED_EMAIL_DOMAIN} accounts are allowed.`);
+          setAuthError(WRONG_ACCOUNT_MESSAGE);
           return;
         }
         markReturningUser();
+        setAuthError("");
         setCurrentUser(user);
       } else {
         setCurrentUser(null);
@@ -300,6 +326,7 @@ export function useAppState() {
     setAlertsLoading(false);
     setWatchMessage(null);
     lastAlertCheckRef.current = 0;
+    setAlertsCheckedAt(0);
     inFlightUidRef.current = null;
     refetchAfterRef.current = false;
 
@@ -318,13 +345,14 @@ export function useAppState() {
     loadMyRides();
   }, [location.pathname, currentUser]);
 
-  // Refetch alerts on navigating to /alerts if cooldown passed
+  // Check watched searches again on opening /alerts, at most every 15 minutes (the Refresh
+  // button there always checks).
   useEffect(() => {
     if (
       location.pathname === "/alerts" &&
       currentUser?.uid &&
       lastAlertCheckRef.current > 0 &&
-      Date.now() - lastAlertCheckRef.current > 10000
+      Date.now() - lastAlertCheckRef.current > ALERT_COOLDOWN_MS
     ) {
       void fetchAlertsData(currentUser.uid);
     }
@@ -363,6 +391,9 @@ export function useAppState() {
       setWatchMessage(null);
       setSearchPage(1);
       setSearchCriteria(null);
+    }
+    if (location.pathname !== "/profile") {
+      setContactStatusMessage("");
     }
     if (location.pathname !== "/post") {
       setPostMessage("");
@@ -423,24 +454,32 @@ export function useAppState() {
   // and calls our onAuthStateChanged listener above with the resulting user.
   // We do NOT need a manual GOOGLE_CLIENT_ID here — Firebase manages that.
   const handleAuth = async () => {
+    if (isAuthenticating) return;
+    setAuthError("");
     setIsAuthenticating(true);
     const provider = new GoogleAuthProvider();
     // hd="iitbbs.ac.in" is a *hint* to Google to show iitbbs accounts first.
     // The hard enforcement happens in onAuthStateChanged above.
-    provider.setCustomParameters({ hd: ALLOWED_EMAIL_DOMAIN });
+    // prompt: "select_account" always shows Google's account chooser, so someone who picked a
+    // personal account by mistake can pick their institute account next time.
+    provider.setCustomParameters({ hd: ALLOWED_EMAIL_DOMAIN, prompt: "select_account" });
 
     try {
-      await signInWithPopup(auth, provider);
-      // onAuthStateChanged fires next and setCurrentUser is called there.
+      const result = await signInWithPopup(auth, provider);
+      // A non-institute account: onAuthStateChanged signs it out and sets the message. Stay on the
+      // sign-in page so the message can be read.
+      if (!(result.user.email || "").toLowerCase().endsWith(`@${ALLOWED_EMAIL_DOMAIN}`)) {
+        setAuthError(WRONG_ACCOUNT_MESSAGE);
+        setIsAuthenticating(false);
+        return;
+      }
+      // onAuthStateChanged fires and setCurrentUser is called there.
       const fromLocation = (location.state as { from?: { pathname: string; search?: string } })?.from;
       const from = fromLocation ? `${fromLocation.pathname}${fromLocation.search || ""}` : "/app";
       navigate(from, { replace: true });
     } catch (error: unknown) {
       const code = (error as { code?: string }).code;
-      // "auth/popup-closed-by-user" just means they closed the window — not an error.
-      if (code !== "auth/popup-closed-by-user") {
-        alert("Sign-in failed. Please try again.");
-      }
+      setAuthError(signInErrorMessage(code));
       setIsAuthenticating(false);
     }
   };
@@ -923,6 +962,7 @@ export function useAppState() {
     currentUser,
     isAuthenticating,
     authLoading,
+    authError,
     postMessage,
     isPosting,
     postDate,
@@ -949,6 +989,7 @@ export function useAppState() {
     alertsLoading,
     alertsLoaded,
     alertsError,
+    alertsCheckedAt,
     creatingAlert,
     watchMessage,
     myRides,

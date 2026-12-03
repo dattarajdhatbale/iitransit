@@ -313,7 +313,6 @@ export function PostRidePage() {
           inputMode="numeric"
           autoComplete="tel-national"
           required
-          maxLength={10}
           defaultValue={userProfile?.contact ?? ""}
           placeholder="98765 43210"
           pattern="[6-9][0-9]{9}"

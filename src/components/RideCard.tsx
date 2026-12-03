@@ -61,6 +61,8 @@ type RideCardProps = {
   // Own upcoming ride on Home: the ticket's details only (no number, so no read for it, and no
   // buttons, so the whole card can be one link).
   compact?: boolean;
+  // Someone else's ride on Watched searches that you haven't seen before: a NEW badge.
+  isNew?: boolean;
 };
 
 const hubClass = (place: PlaceInfo) => (place.hub ? `ix-hub-${place.hub}` : undefined);
@@ -78,6 +80,7 @@ export function RideCard({
   viewCount = 0,
   onDismissViews,
   compact = false,
+  isNew = false,
 }: RideCardProps) {
   const [contact, setContact] = useState<string | null>(null);
   const [contactLoading, setContactLoading] = useState(false);
@@ -328,6 +331,7 @@ export function RideCard({
           <span className={cn("ix-code", hubClass(to))}>{to.code}</span>
         </span>
         <span className="ix-badges">
+          {isNew && <span className="ix-new">NEW</span>}
           <span className={`ix-pill ix-pill--${state}`}>{STATE_LABEL[state]}</span>
         </span>
       </div>

@@ -165,3 +165,11 @@ export function updatedAgo(savedAtMs: number, nowMs: number): string {
   if (minutes < 1) return "Updated just now";
   return `Updated ${minutes} min ago`;
 }
+
+// "just now", "4 min ago", "2 h ago" (Watched searches: when they were last checked)
+export function agoText(thenMs: number, nowMs: number): string {
+  const minutes = Math.floor(Math.max(0, nowMs - thenMs) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  return `${Math.floor(minutes / 60)} h ago`;
+}

@@ -155,11 +155,11 @@ src/
   constants.ts         Allowed email domain, locations, vehicle labels, page sizes
   pages/
     HomePage.tsx       Greeting, your next ride, Post / Find a ride, Leaving soon, install banner
-    SignInPage.tsx     Google sign-in for @iitbbs.ac.in accounts
+    SignInPage.tsx     Google sign-in for @iitbbs.ac.in accounts, with in-page messages
     PostRidePage.tsx   Post a ride: route, date and time, vehicle, seats, fare split, number, notes
     SearchPage.tsx     Search, results, shared-ride links, and watching a search
-    ProfilePage.tsx    Saved number, next ride, upcoming rides and history
-    AlertsPage.tsx     Watched searches and their matching rides
+    ProfilePage.tsx    Your number and Sign out; upcoming rides as tickets, past rides as stubs
+    AlertsPage.tsx     Watched searches and their matching rides (checked at most every 15 min)
   components/
     RideCard.tsx       One ride: someone else's (Show contact), your upcoming ticket, or a past stub
     BackButton.tsx     The back button on pages not yet redesigned

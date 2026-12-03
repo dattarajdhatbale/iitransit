@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BOARD_STORAGE_KEY,
+  agoText,
   boardFare,
   boardRideFrom,
   boardRows,
@@ -237,5 +238,16 @@ describe("updatedAgo", () => {
     expect(updatedAgo(0, 60_000)).toBe("Updated 1 min ago");
     expect(updatedAgo(0, 12 * 60_000 + 30_000)).toBe("Updated 12 min ago");
     expect(updatedAgo(10_000, 0)).toBe("Updated just now");
+  });
+});
+
+describe("agoText", () => {
+  it("says just now, minutes, then hours", () => {
+    expect(agoText(0, 59_000)).toBe("just now");
+    expect(agoText(0, 3 * 60_000)).toBe("3 min ago");
+    expect(agoText(0, 59 * 60_000 + 59_000)).toBe("59 min ago");
+    expect(agoText(0, 60 * 60_000)).toBe("1 h ago");
+    expect(agoText(0, 150 * 60_000)).toBe("2 h ago");
+    expect(agoText(5_000, 0)).toBe("just now");
   });
 });

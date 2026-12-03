@@ -1,7 +1,7 @@
 import type { Ride } from "../types";
 
 export const CONTACT_REGEX = /^[6-9]\d{9}$/;
-export const PAGE_SIZE = 5;
+export const PAGE_SIZE = 6; // past rides per page on Profile (2 or 3 per row on wide screens)
 
 export function sanitizeDigits(value: string): string {
   let d = value.replace(/\D/g, "");
