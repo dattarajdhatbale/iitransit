@@ -1,38 +1,118 @@
-import { useEffect, useState } from "react";
+// ─────────────────────────────────────────────────────────────────────────────
+// src/components/RideCard.tsx
+//
+// One ride, in the redesign's three looks:
+//   • someone else's ride (Search, Watched searches, shared links): Show contact, then
+//     WhatsApp and the number;
+//   • your own upcoming ride (Profile): a ticket with your number, the seat stepper, Share
+//     and Cancel, and how many students have viewed your number; with `compact` (Home's
+//     "Your next ride"), just the ticket's details, without the number or the controls.
+//     Cancel asks "Cancel this ride?" on the ticket itself; failures show on the ticket;
+//   • your own past or cancelled ride (Profile history): a stamped stub.
+// Share shows "Link copied" on its button, or the link to copy by hand if neither sharing nor
+// copying works. How a ride is described (codes, status, seats, fare, dates) lives in
+// utils/rideDisplay.ts.
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { useEffect, useRef, useState } from "react";
 import { RevealLimitError } from "../db";
 import type { Ride } from "../types";
 import { VEHICLE_LABELS } from "../constants";
 import { REVEALS_PER_DAY } from "../utils/revealUtils";
-import { formatDeparture, nowSeconds } from "../utils/dates";
+import { getLocalDateISO, nowSeconds } from "../utils/dates";
 import { cn } from "../utils/cn";
-import { ShareIcon, WhatsAppIcon } from "./icons";
+import {
+  STATE_LABEL,
+  fareView,
+  formatClock,
+  formatFullDate,
+  formatPhone,
+  formatRideDay,
+  hasSeatNumbers,
+  placeInfo,
+  posterName,
+  rideLink,
+  rideState,
+  seatView,
+  whatsAppLink,
+  type PlaceInfo,
+  type ShareResult,
+} from "../utils/rideDisplay";
+import {
+  ArrowIcon,
+  CheckIcon,
+  CloseIcon,
+  EyeIcon,
+  MinusIcon,
+  PhoneIcon,
+  PlusIcon,
+  ShareIcon,
+  WhatsAppIcon,
+} from "./ixIcons";
 
-// A single ride result card — used on both Search and My Rides pages.
+type RideCardProps = {
+  ride: Ride;
+  dark: boolean; // kept for callers; the look now follows html.dark-mode through CSS tokens
+  showActions?: boolean; // true on the poster's own rides (Profile)
+  // Cancelling and changing seats throw on failure; the ticket then says so.
+  onCancel?: (id: string) => Promise<void> | void;
+  onUpdateSeats?: (id: string, newSeats: number) => Promise<void> | void;
+  onShare?: (ride: Ride) => Promise<ShareResult> | void;
+  highlight?: boolean; // a shared link's ride pulses briefly
+  // Loads the ride's phone number (db.ts → revealContact). For other people's rides this records
+  // a reveal; the poster's own upcoming rides load their number when shown.
+  onRevealContact?: (ride: Ride) => Promise<string>;
+  // Own upcoming rides: how many students have viewed the number, and hiding that note.
+  viewCount?: number;
+  onDismissViews?: (id: string) => void;
+  // Own upcoming ride on Home: the ticket's details only (no number, so no read for it, and no
+  // buttons, so the whole card can be one link).
+  compact?: boolean;
+  // Someone else's ride on Watched searches that you haven't seen before: a NEW badge.
+  isNew?: boolean;
+};
+
+const hubClass = (place: PlaceInfo) => (place.hub ? `ix-hub-${place.hub}` : undefined);
+
+const vehicleName = (ride: Ride) => VEHICLE_LABELS[ride.vehicleType] ?? ride.vehicleType ?? "Other";
+
 export function RideCard({
   ride,
-  dark,
   showActions = false,
   onCancel,
   onUpdateSeats,
   onShare,
   highlight,
   onRevealContact,
-}: {
-  ride: Ride;
-  dark: boolean;
-  showActions?: boolean;
-  onCancel?: (id: string) => void;
-  onUpdateSeats?: (id: string, newSeats: number) => void;
-  onShare?: (ride: Ride) => void;
-  highlight?: boolean;
-  // Loads the ride's phone number (db.ts → revealContact). For other people's rides this records
-  // a reveal; the poster's own cards (showActions) load their number when shown.
-  onRevealContact?: (ride: Ride) => Promise<string>;
-}) {
+  viewCount = 0,
+  onDismissViews,
+  compact = false,
+  isNew = false,
+}: RideCardProps) {
   const [contact, setContact] = useState<string | null>(null);
   const [contactLoading, setContactLoading] = useState(false);
   const [contactError, setContactError] = useState("");
-  const [isHighlighted, setIsHighlighted] = useState(false);
+  const [flash, setFlash] = useState(false);
+  // Your own ticket: the "Cancel this ride?" question, a cancel or seat change in progress, and
+  // what went wrong with one.
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [busy, setBusy] = useState<"cancel" | "seats" | null>(null);
+  const [actionError, setActionError] = useState("");
+  // Share: "copied" briefly after the link was copied; "failed" when neither sharing nor copying worked.
+  const [shareState, setShareState] = useState<"copied" | "failed" | null>(null);
+  const shareTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(shareTimer.current), []);
+
+  const state = rideState(
+    {
+      status: ride.status,
+      departureSeconds: ride.departureAt?.seconds ?? 0,
+      totalSeats: ride.totalSeats,
+      availableSeats: ride.availableSeats,
+    },
+    nowSeconds(),
+  );
+  const isOwnUpcoming = showActions && (state === "available" || state === "full");
 
   const loadContact = async () => {
     if (!onRevealContact || contactLoading) return;
@@ -43,9 +123,7 @@ export function RideCard({
     } catch (err) {
       setContactError(
         err instanceof RevealLimitError
-          ? `You've seen ${REVEALS_PER_DAY} numbers in the last 24 hours. Try again after ${new Date(
-              err.resetAtMs,
-            ).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}.`
+          ? `You've seen ${REVEALS_PER_DAY} numbers in the last 24 hours. Try again after ${formatClock(err.resetAtMs)}.`
           : "Couldn't load the number. Please try again.",
       );
     } finally {
@@ -53,184 +131,371 @@ export function RideCard({
     }
   };
 
-  // The poster's own cards show their number straight away.
+  // Your own upcoming rides show your number straight away (past ones and Home's compact
+  // ticket don't need it).
   useEffect(() => {
-    if (showActions) void loadContact();
-  }, [showActions, ride.id]);
+    if (isOwnUpcoming && !compact) void loadContact();
+  }, [isOwnUpcoming, compact, ride.id]);
 
   useEffect(() => {
-    if (highlight) setIsHighlighted(true);
+    if (highlight) setFlash(true);
   }, [highlight]);
 
-  const isPast = ride.departureAt.seconds < nowSeconds();
-  const isCancelled = ride.status === "cancelled";
+  const from = placeInfo(ride.from);
+  const to = placeInfo(ride.to);
+  const seats = seatView(ride);
+  const fare = fareView(ride.farePerPerson, ride.totalSeats);
+  const today = getLocalDateISO();
+  // The ride's colour is its transit hub's (the end of the route that is a hub).
+  const routeHub = to.hub ? to : from.hub ? from : null;
 
-  // Availability badge
-  const hasSeatData = ride.totalSeats !== undefined && ride.availableSeats !== undefined;
-  const derivedIsAvailable = hasSeatData ? ride.availableSeats! > 0 : true;
+  const share = async () => {
+    if (!onShare) return;
+    window.clearTimeout(shareTimer.current);
+    setShareState(null);
+    const result = await onShare(ride);
+    if (result === "copied") {
+      setShareState("copied");
+      shareTimer.current = window.setTimeout(() => setShareState(null), 2500);
+    } else if (result === "failed") {
+      setShareState("failed");
+    }
+  };
 
-  const availBadge = isCancelled
-    ? { label: "Cancelled", cls: dark ? "bg-red-900/40 text-red-400" : "bg-red-100 text-red-700" }
-    : isPast
-      ? { label: "Departed", cls: dark ? "bg-slate-700/40 text-slate-400" : "bg-slate-100 text-slate-500" }
-      : derivedIsAvailable
-        ? { label: "Available", cls: dark ? "bg-emerald-900/40 text-emerald-400" : "bg-emerald-100 text-emerald-700" }
-        : { label: "Full", cls: dark ? "bg-amber-900/40 text-amber-400" : "bg-amber-100 text-amber-700" };
+  const cancel = async () => {
+    if (!onCancel || busy) return;
+    setBusy("cancel");
+    setActionError("");
+    try {
+      await onCancel(ride.id);
+      setConfirmCancel(false);
+    } catch {
+      setActionError("Couldn't cancel the ride. Check your connection and try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
 
-  return (
-    <div
-      id={`ride-${ride.id}`}
-      className={cn(
-        "rounded-2xl border p-5 space-y-2 transition-opacity",
-        dark ? "border-[rgba(255,255,255,0.06)] bg-[#121A2E]"
-          : "border-[#ddd2ea] bg-white/90",
-        (isCancelled || isPast) && "opacity-60",
-        isHighlighted && "ride-highlight",
-      )}
-      onAnimationEnd={() => setIsHighlighted(false)}
+  const changeSeats = async (next: number) => {
+    if (!onUpdateSeats || busy) return;
+    setBusy("seats");
+    setActionError("");
+    try {
+      await onUpdateSeats(ride.id, next);
+    } catch {
+      setActionError("Couldn't change the seats. Check your connection and try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const shareButton = onShare ? (
+    <button
+      type="button"
+      className={cn("ix-iconbtn", shareState === "copied" && "is-done")}
+      aria-label={shareState === "copied" ? "Link copied" : "Share this ride"}
+      onClick={(e) => {
+        e.stopPropagation();
+        void share();
+      }}
     >
-      {/* Route + badge */}
-      <div className="flex items-start justify-between gap-2 flex-wrap">
-        <p className={cn("text-lg font-semibold", dark ? "text-slate-100" : "text-[#383a4e]")}>
-          {ride.from} → {ride.to}
-        </p>
-        <span className={cn("rounded-full px-3 py-0.5 text-sm font-medium", availBadge.cls)}>
-          {availBadge.label}
+      {shareState === "copied" ? <CheckIcon size={17} /> : <ShareIcon />}
+      <span className="ix-sr" role="status">
+        {shareState === "copied" ? "Link copied" : ""}
+      </span>
+    </button>
+  ) : null;
+
+  const messages = [contactError, actionError].filter(Boolean);
+  const error =
+    messages.length > 0 || shareState === "failed" ? (
+      <>
+        {messages.map((m) => (
+          <p key={m} role="alert" className="ix-error">
+            {m}
+          </p>
+        ))}
+        {shareState === "failed" && (
+          <p role="alert" className="ix-error">
+            Couldn't share or copy. Copy this link: <span className="ix-copytext">{rideLink(window.location.origin, ride.id)}</span>
+          </p>
+        )}
+      </>
+    ) : null;
+
+  const seatsBlock = (
+    <div className="ix-seats">
+      <div className="ix-seats__row">
+        <span>{seats.text}</span>
+        <span className="ix-seats__fare">
+          {fare.total}
+          <strong>{fare.each}</strong>
         </span>
       </div>
-
-      {/* Time + vehicle */}
-      <p className={cn("text-sm", dark ? "text-slate-300" : "text-[#686978]")}>
-        {formatDeparture(ride.departureAt)} &nbsp;·&nbsp; {VEHICLE_LABELS[ride.vehicleType] ?? ride.vehicleType}
-      </p>
-
-      {/* Fare */}
-      <p className={cn("text-sm", dark ? "text-slate-300" : "text-[#686978]")}>
-        Fare: {ride.farePerPerson !== null ? `₹${ride.farePerPerson} total` : "Contact to discuss"}
-      </p>
-
-      {/* Seat Availability */}
-      {hasSeatData && (
-        <p className={cn("text-sm", dark ? "text-slate-300" : "text-[#686978]")}>
-          Seats: <strong className={dark ? "text-slate-100" : "text-slate-900"}>{ride.availableSeats} / {ride.totalSeats}</strong> available
-        </p>
+      {seats.known && (
+        <span
+          role="img"
+          aria-label={seats.aria}
+          className={cn("ix-bar", state !== "available" && "is-muted")}
+        >
+          <span style={{ width: `${seats.percentTaken}%` }} />
+        </span>
       )}
+    </div>
+  );
 
-      {/* Notes (only if non-empty) */}
-      {ride.notes && (
-        <p className={cn("text-sm italic", dark ? "text-slate-400" : "text-[#888]")}>
-          "{ride.notes}"
-        </p>
-      )}
-
-      {/* Bottom section: Contact block on left, Share button on right */}
-      <div className="flex items-center justify-between gap-2 mt-2 flex-wrap">
-        <div className="flex items-center gap-3 flex-wrap">
-          {showActions ? (
-            <p className={cn("text-sm font-medium", dark ? "text-[#CBD5E1]" : "text-[#5a4f72]")}>
-              Contact: {contact ?? (contactLoading ? "…" : "—")}
-            </p>
-          ) : !contact ? (
-            <button
-              type="button"
-              onClick={() => void loadContact()}
-              disabled={contactLoading}
-              className={cn(
-                "rounded-full px-4 py-1.5 text-sm font-semibold transition-all",
-                dark
-                  ? "bg-[#1A2540] text-[#CBD5E1] border border-[rgba(255,255,255,0.06)] hover:bg-[#1E2D4A] hover:text-[#F8FAFC]"
-                  : "bg-[#eee6f5] text-[#5a4f72] hover:bg-[#e0d4f0]",
-              )}
-            >
-              {contactLoading ? "Loading…" : "Show Contact"}
-            </button>
-          ) : (
-            <a
-              href={`https://wa.me/91${contact}?text=${encodeURIComponent(`Hi, I saw your ride on IITransit from ${ride.from} to ${ride.to} on ${ride.date}. Is it still available?`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full bg-green-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-green-500 transition-all"
-            >
-              <WhatsAppIcon />
-              WhatsApp
-            </a>
-          )}
-
-          {!showActions && (
-            <p className={cn("text-xs", dark ? "text-slate-500" : "text-slate-400")}>
-              Posted by {ride.postedBy.name || ride.postedBy.email}
-            </p>
-          )}
+  // ── Your own past or cancelled ride ─────────────────────────────────────────
+  if (showActions && !isOwnUpcoming) {
+    const details = [
+      `${formatFullDate(ride.date)} · ${ride.time}`,
+      vehicleName(ride),
+      fare.total ? fare.total.replace(/ · $/, "") : fare.each,
+    ];
+    return (
+      <article id={`ride-${ride.id}`} className="ix-stub">
+        <div className="ix-stub__top">
+          <span className="ix-route">
+            <span className="ix-code">{from.code}</span>
+            <span className="ix-route__arrow">
+              <ArrowIcon size={13} />
+            </span>
+            <span className="ix-code">{to.code}</span>
+          </span>
+          <span className="ix-stamp">{STATE_LABEL[state].toUpperCase()}</span>
         </div>
+        <span className="ix-stub__meta">{details.join(" · ")}</span>
+      </article>
+    );
+  }
 
-        {onShare && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onShare(ride);
-            }}
-            aria-label="Share ride"
-            className={cn(
-              "rounded-full p-1.5 transition-all hover:opacity-80",
-              dark ? "text-slate-400 hover:text-slate-200"
-                : "text-slate-500 hover:text-slate-700",
-            )}
-          >
-            <ShareIcon />
-          </button>
-        )}
-      </div>
+  // ── Your own upcoming ride ──────────────────────────────────────────────────
+  if (isOwnUpcoming) {
+    const free = ride.availableSeats ?? 0;
+    const total = ride.totalSeats ?? 0;
+    const canEditSeats = hasSeatNumbers(ride) && !!onUpdateSeats;
+    const showViews = viewCount > 0 && ride.status === "active";
+    return (
+      <article
+        id={compact ? undefined : `ride-${ride.id}`}
+        className={cn("ix-ticket", compact && "ix-ticket--compact", routeHub && hubClass(routeHub))}
+      >
+        <div className="ix-ticket__main">
+          <div className="ix-ticket__head">
+            <span>
+              {formatRideDay(ride.date, today)} · {vehicleName(ride)}
+            </span>
+            <span className={`ix-pill ix-pill--${state}`}>{STATE_LABEL[state]}</span>
+          </div>
 
-      {contactError && (
-        <p role="alert" className={cn("text-sm", dark ? "text-amber-300" : "text-amber-800")}>
-          {contactError}
-        </p>
-      )}
-
-      {/* Action buttons — only shown on My Rides page */}
-      {showActions && !isCancelled && !isPast && (
-        <div className="flex gap-3 pt-2 flex-wrap items-center">
-          {hasSeatData && (
-            <div className="flex items-center gap-2 rounded-full border px-3 py-1.5" style={{ borderColor: dark ? 'rgba(255,255,255,0.1)' : '#ddd2ea' }}>
-              <span className={cn("text-sm font-medium mr-1", dark ? "text-slate-300" : "text-[#5a4f72]")}>Seats:</span>
-              <button
-                type="button"
-                onClick={() => onUpdateSeats?.(ride.id, Math.max(0, ride.availableSeats! - 1))}
-                disabled={ride.availableSeats === 0}
-                className={cn(
-                  "flex h-6 w-6 items-center justify-center rounded-full transition-opacity disabled:opacity-30",
-                  dark ? "bg-slate-700 text-slate-100 hover:bg-slate-600" : "bg-slate-200 text-slate-700 hover:bg-slate-300"
-                )}
-              >
-                -
-              </button>
-              <span className={cn("w-4 text-center text-sm font-bold", dark ? "text-slate-100" : "text-slate-900")}>
-                {ride.availableSeats}
+          <div className="ix-ticket__route">
+            <span className={cn("ix-place", hubClass(from))}>
+              <span className="ix-place__code">{from.code}</span>
+              <span className="ix-place__sub">{from.short}</span>
+            </span>
+            <span className="ix-leg">
+              <span className="ix-time">{ride.time}</span>
+              <span className="ix-leg__line" aria-hidden="true">
+                <span />
+                <ArrowIcon size={16} />
               </span>
-              <button
-                type="button"
-                onClick={() => onUpdateSeats?.(ride.id, Math.min(ride.totalSeats!, ride.availableSeats! + 1))}
-                disabled={ride.availableSeats === ride.totalSeats}
-                className={cn(
-                  "flex h-6 w-6 items-center justify-center rounded-full transition-opacity disabled:opacity-30",
-                  dark ? "bg-slate-700 text-slate-100 hover:bg-slate-600" : "bg-slate-200 text-slate-700 hover:bg-slate-300"
-                )}
-              >
-                +
-              </button>
+            </span>
+            <span className={cn("ix-place ix-place--to", hubClass(to))}>
+              <span className="ix-place__code">{to.code}</span>
+              <span className="ix-place__sub">{to.short}</span>
+            </span>
+          </div>
+
+          {seatsBlock}
+
+          {ride.notes && <p className="ix-note">“{ride.notes}”</p>}
+
+          {!compact && (
+            <span className="ix-yours">
+              <PhoneIcon size={14} />
+              Your number on this ride:{" "}
+              <span className="ix-number">{contact ? formatPhone(contact) : contactLoading ? "…" : "—"}</span>
+            </span>
+          )}
+
+          {!compact && showViews && (
+            <div className="ix-nudge">
+              <EyeIcon />
+              <span>
+                {viewCount} {viewCount === 1 ? "student has" : "students have"} viewed your number. Set seats to 0
+                when you’re full to stop messages.
+              </span>
+              {onDismissViews && (
+                <button
+                  type="button"
+                  className="ix-x"
+                  aria-label="Hide this note"
+                  onClick={() => onDismissViews(ride.id)}
+                >
+                  <CloseIcon />
+                </button>
+              )}
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => onCancel?.(ride.id)}
-            className="rounded-full px-5 py-2 text-sm font-semibold bg-red-100 text-red-700 hover:bg-red-200 transition-all"
-          >
-            Cancel Ride
-          </button>
+          {error}
         </div>
-      )}
-    </div>
+
+        {!compact && (
+          <div className="ix-ticket__stub">
+            {confirmCancel ? (
+              <div className="ix-confirm" role="group" aria-label="Cancel this ride?">
+                <span className="ix-confirm__text">Cancel this ride? Students won’t see it any more.</span>
+                <div className="ix-confirm__actions">
+                  <button
+                    type="button"
+                    className="ix-btn ix-btn--outline"
+                    autoFocus
+                    disabled={busy === "cancel"}
+                    onClick={() => setConfirmCancel(false)}
+                  >
+                    Keep it
+                  </button>
+                  <button
+                    type="button"
+                    className="ix-btn ix-btn--danger-solid"
+                    disabled={busy === "cancel"}
+                    aria-busy={busy === "cancel"}
+                    onClick={() => void cancel()}
+                  >
+                    {busy === "cancel" ? "Cancelling…" : "Yes, cancel"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {canEditSeats ? (
+                  <div className="ix-stepper" role="group" aria-label="Seats available">
+                    <button
+                      type="button"
+                      className="ix-step"
+                      aria-label="One fewer seat available"
+                      disabled={free <= 0 || busy !== null}
+                      onClick={() => void changeSeats(Math.max(0, free - 1))}
+                    >
+                      <MinusIcon />
+                    </button>
+                    <span className="ix-stepper__value" aria-live="polite">
+                      <strong>{free}</strong>
+                      <span>{free === 1 ? "seat" : "seats"}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="ix-step"
+                      aria-label="One more seat available"
+                      disabled={free >= total || busy !== null}
+                      onClick={() => void changeSeats(Math.min(total, free + 1))}
+                    >
+                      <PlusIcon />
+                    </button>
+                  </div>
+                ) : (
+                  <span />
+                )}
+                <div className="ix-ticket__actions">
+                  {shareButton}
+                  {onCancel && (
+                    <button
+                      type="button"
+                      className="ix-btn ix-btn--danger"
+                      disabled={busy !== null}
+                      onClick={() => {
+                        setActionError("");
+                        setConfirmCancel(true);
+                      }}
+                    >
+                      Cancel ride
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </article>
+    );
+  }
+
+  // ── Someone else's ride ─────────────────────────────────────────────────────
+  const dim = state !== "available";
+  return (
+    <article
+      id={`ride-${ride.id}`}
+      className={cn("ix-ride", dim && "is-dim", routeHub && hubClass(routeHub), flash && "ix-flash")}
+      onAnimationEnd={() => setFlash(false)}
+    >
+      <div className="ix-ride__top ix-dim">
+        <span className="ix-route">
+          <span className={cn("ix-code", hubClass(from))}>{from.code}</span>
+          <span className="ix-route__arrow">
+            <ArrowIcon />
+          </span>
+          <span className={cn("ix-code", hubClass(to))}>{to.code}</span>
+        </span>
+        <span className="ix-badges">
+          {isNew && <span className="ix-new">NEW</span>}
+          <span className={`ix-pill ix-pill--${state}`}>{STATE_LABEL[state]}</span>
+        </span>
+      </div>
+
+      <div className="ix-when ix-dim">
+        <span className="ix-time">{ride.time}</span>
+        <span className="ix-meta">
+          {formatRideDay(ride.date, today)} · {vehicleName(ride)}
+        </span>
+      </div>
+
+      <div className="ix-dim">{seatsBlock}</div>
+
+      {ride.notes && <p className="ix-note ix-dim">“{ride.notes}”</p>}
+
+      <div className="ix-ride__foot">
+        <div className="ix-ride__contact">
+          {contact ? (
+            <span className="ix-revealed">
+              <a
+                className="ix-btn ix-btn--wa"
+                href={whatsAppLink(contact, ride)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <WhatsAppIcon />
+                WhatsApp
+              </a>
+              <span className="ix-number">{formatPhone(contact)}</span>
+            </span>
+          ) : state === "available" ? (
+            onRevealContact && (
+              <button
+                type="button"
+                className="ix-btn ix-btn--primary"
+                onClick={() => void loadContact()}
+                disabled={contactLoading}
+                aria-busy={contactLoading}
+              >
+                <PhoneIcon />
+                {contactLoading ? "Loading…" : "Show contact"}
+              </button>
+            )
+          ) : (
+            <span className="ix-unavailable">
+              {state === "full"
+                ? "This ride is full."
+                : state === "departed"
+                  ? "This ride has left."
+                  : "This ride was cancelled."}
+            </span>
+          )}
+          <span className="ix-by">Posted by {posterName(ride.postedBy)}</span>
+        </div>
+        {state !== "cancelled" && shareButton}
+      </div>
+
+      {error}
+    </article>
   );
 }

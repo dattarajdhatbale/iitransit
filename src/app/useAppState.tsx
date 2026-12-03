@@ -18,7 +18,7 @@ import { Timestamp } from "firebase/firestore";
 import { auth } from "../firebase";
 import {
   postRide,
-  getRidesByDateCached,
+  getRidesForRouteCached,
   getMyRidesCached,
   cancelRide,
   updateAvailableSeats,
@@ -30,6 +30,7 @@ import {
   getUserAlerts,
   createRideAlert,
   deleteRideAlert,
+  forgetLeavingSoon,
   type UserProfile,
 } from "../db";
 import {
@@ -43,17 +44,34 @@ import {
   getUnreadRideIds,
   type RideAlert,
 } from "../utils/alertUtils";
+import { routeCacheKey, routeKeyFor, type RouteKey } from "../utils/routeQuery";
 import { syncTimeOffset, getTrueTime } from "../utils/timeUtils";
 import type { Ride, VehicleType } from "../types";
-import { cn } from "../utils/cn";
 import { CONTACT_REGEX, partitionRides, paginate } from "../utils/profileUtils";
 import { getInstallPrompt, clearInstallPrompt, subscribeInstallPrompt } from "../installPrompt";
 import { markReturningUser } from "../returningUser";
 import { ALLOWED_EMAIL_DOMAIN, SEARCH_PAGE_SIZE, ALL_LOCATIONS } from "../constants";
 import { nowSeconds, getLocalDateISO, getLocalTimeHHMM } from "../utils/dates";
 import { RideCard } from "../components/RideCard";
+import { rideLink, shareText, type ShareResult } from "../utils/rideDisplay";
 
-declare const showToast: any;
+const WRONG_ACCOUNT_MESSAGE = `That account isn't an @${ALLOWED_EMAIL_DOMAIN} address. Please sign in with your institute account.`;
+
+// What to tell someone whose Google sign-in didn't finish ("" when there is nothing to say).
+function signInErrorMessage(code: string | undefined): string {
+  switch (code) {
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request":
+    case "auth/user-cancelled":
+      return ""; // they closed the window or tapped twice: not an error
+    case "auth/popup-blocked":
+      return "Your browser blocked the Google sign-in window. Allow pop-ups for this site, then try again.";
+    case "auth/network-request-failed":
+      return "Couldn't reach Google. Check your internet connection and try again.";
+    default:
+      return "Sign-in didn't finish. Please try again.";
+  }
+}
 
 export function useAppState() {
   // ── Routing hooks ──────────────────────────────────────────────────────────
@@ -72,6 +90,8 @@ export function useAppState() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
+  // Why the last sign-in didn't work (wrong account, blocked pop-up…), shown on the sign-in page.
+  const [authError, setAuthError] = useState("");
 
   // ── Post Ride form state ───────────────────────────────────────────────────
   const [postMessage, setPostMessage] = useState("");
@@ -80,6 +100,8 @@ export function useAppState() {
   const [postTime, setPostTime] = useState("");
   const [postFrom, setPostFrom] = useState("");
   const [postPrefill, setPostPrefill] = useState<{ date: string; from: string; to: string; nonce: number } | null>(null);
+  // The ride just posted from this page, for the "Ride posted" card (Share it, see it in your rides).
+  const [lastPostedRide, setLastPostedRide] = useState<Ride | null>(null);
 
   // ── Search state ───────────────────────────────────────────────────────────
   const [searchResults, setSearchResults] = useState<Ride[]>([]);
@@ -102,6 +124,8 @@ export function useAppState() {
   const [creatingAlert, setCreatingAlert] = useState(false);
   const [watchMessage, setWatchMessage] = useState<{ text: string; showLink: boolean } | null>(null);
   const lastAlertCheckRef = useRef<number>(0);
+  // When the watched searches were last checked (ms, 0 = not yet), shown on the Watched searches page.
+  const [alertsCheckedAt, setAlertsCheckedAt] = useState(0);
   const inFlightUidRef = useRef<string | null>(null);
   const refetchAfterRef = useRef<boolean>(false);
 
@@ -109,6 +133,8 @@ export function useAppState() {
   const [myRides, setMyRides] = useState<Ride[]>([]);
   const [myRidesLoading, setMyRidesLoading] = useState(false);
   const [myRidesError, setMyRidesError] = useState("");
+  // True once this account's rides have loaded (Home tells "no ride planned" from "still loading").
+  const [myRidesLoaded, setMyRidesLoaded] = useState(false);
   const [dismissedNudgeIds, setDismissedNudgeIds] = useState<Set<string>>(
     new Set()
   );
@@ -131,11 +157,18 @@ export function useAppState() {
 
   useEffect(() => subscribeInstallPrompt(setInstallPrompt), []);
 
+  // The browser's install prompt can be shown only once. Whatever the answer, the banner goes;
+  // the browser offers a fresh prompt later if the app still isn't installed.
   const handleInstall = async () => {
     if (!installPrompt) return;
-    installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
-    if (outcome === "accepted") clearInstallPrompt();
+    try {
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+    } catch {
+      // This prompt was already used or withdrawn.
+    } finally {
+      clearInstallPrompt();
+    }
   };
 
   const todayISO = getLocalDateISO();
@@ -174,23 +207,38 @@ export function useAppState() {
         setAlertsLoaded(true);
         setAlertsError(false);
         lastAlertCheckRef.current = Date.now();
+        setAlertsCheckedAt(lastAlertCheckRef.current);
         return {};
       }
 
-      const distinctDates = Array.from(new Set(validAlerts.map((a) => a.date)));
-      const ridesByDate = await Promise.all(distinctDates.map((d) => getRidesByDateCached(d, options)));
+      // One request per date and hub end (two watched searches to the same station share it).
+      // Matches stay grouped by date; the Watched searches page filters them per search.
+      const requests = new Map<string, { date: string; route: RouteKey | null }>();
+      for (const a of validAlerts) {
+        const route = routeKeyFor(a);
+        requests.set(routeCacheKey(a.date, route), { date: a.date, route });
+      }
+      const fetched = await Promise.all(
+        Array.from(requests.values()).map(async ({ date, route }) => ({
+          date,
+          rides: await getRidesForRouteCached(date, route, options),
+        })),
+      );
       if (auth.currentUser?.uid !== uid) return null;
 
       const newMatches: Record<string, Ride[]> = {};
-      distinctDates.forEach((date, i) => {
-        newMatches[date] = ridesByDate[i];
-      });
+      for (const { date, rides } of fetched) {
+        const byId = new Map((newMatches[date] ?? []).map((r) => [r.id, r]));
+        for (const r of rides) byId.set(r.id, r);
+        newMatches[date] = Array.from(byId.values());
+      }
 
       setAlerts(validAlerts);
       setAlertMatches(newMatches);
       setAlertsLoaded(true);
       setAlertsError(false);
       lastAlertCheckRef.current = Date.now();
+      setAlertsCheckedAt(lastAlertCheckRef.current);
       return newMatches;
     } catch {
       if (auth.currentUser?.uid === uid) {
@@ -227,11 +275,13 @@ export function useAppState() {
         // Double-check domain even here in case someone manually
         // fiddles with the provider config.
         if (!email.endsWith(`@${ALLOWED_EMAIL_DOMAIN}`)) {
+          // Signing out fires this listener again with no user, which ends the loading state.
           signOut(auth);
-          alert(`Only @${ALLOWED_EMAIL_DOMAIN} accounts are allowed.`);
+          setAuthError(WRONG_ACCOUNT_MESSAGE);
           return;
         }
         markReturningUser();
+        setAuthError("");
         setCurrentUser(user);
       } else {
         setCurrentUser(null);
@@ -262,6 +312,7 @@ export function useAppState() {
     setUserProfile(null);
     setMyRides([]);
     setMyRidesError("");
+    setMyRidesLoaded(false);
     setDismissedNudgeIds(new Set());
     setHistoryPage(1);
     setContactStatusMessage("");
@@ -274,6 +325,7 @@ export function useAppState() {
     setAlertsLoading(false);
     setWatchMessage(null);
     lastAlertCheckRef.current = 0;
+    setAlertsCheckedAt(0);
     inFlightUidRef.current = null;
     refetchAfterRef.current = false;
 
@@ -285,19 +337,21 @@ export function useAppState() {
     }
   }, [currentUser?.uid]);
 
-  // Load My Rides whenever the user navigates to /profile.
+  // Load your rides on Home (your next ride) and on /profile. They are cached for a minute
+  // (db.ts), so moving between the two doesn't download them again.
   useEffect(() => {
-    if (location.pathname !== "/profile" || !currentUser) return;
+    if ((location.pathname !== "/profile" && location.pathname !== "/app") || !currentUser) return;
     loadMyRides();
   }, [location.pathname, currentUser]);
 
-  // Refetch alerts on navigating to /alerts if cooldown passed
+  // Check watched searches again on opening /alerts, at most every 15 minutes (the Refresh
+  // button there always checks).
   useEffect(() => {
     if (
       location.pathname === "/alerts" &&
       currentUser?.uid &&
       lastAlertCheckRef.current > 0 &&
-      Date.now() - lastAlertCheckRef.current > 10000
+      Date.now() - lastAlertCheckRef.current > ALERT_COOLDOWN_MS
     ) {
       void fetchAlertsData(currentUser.uid);
     }
@@ -337,8 +391,12 @@ export function useAppState() {
       setSearchPage(1);
       setSearchCriteria(null);
     }
+    if (location.pathname !== "/profile") {
+      setContactStatusMessage("");
+    }
     if (location.pathname !== "/post") {
       setPostMessage("");
+      setLastPostedRide(null);
       setPostPrefill(null);
       setPostDate("");
       setPostTime("");
@@ -364,7 +422,7 @@ export function useAppState() {
 
         if (!ride) {
           setSharedRide(null);
-          setSharedRideError("The shared ride could not be found.");
+          setSharedRideError("This ride could not be found.");
           setSearchParams({}, { replace: true });
           return;
         }
@@ -374,7 +432,7 @@ export function useAppState() {
 
         if (isCancelled || isDeparted) {
           setSharedRide(null);
-          setSharedRideError("The shared ride has departed or been cancelled.");
+          setSharedRideError("This ride has left or was cancelled.");
           setSearchParams({}, { replace: true });
           return;
         }
@@ -383,7 +441,7 @@ export function useAppState() {
         setSharedRideError("");
       } catch {
         setSharedRide(null);
-        setSharedRideError("Could not load the shared ride.");
+        setSharedRideError("Could not load this ride. Please check your connection.");
       }
     })();
   }, [searchParams]);
@@ -395,24 +453,32 @@ export function useAppState() {
   // and calls our onAuthStateChanged listener above with the resulting user.
   // We do NOT need a manual GOOGLE_CLIENT_ID here — Firebase manages that.
   const handleAuth = async () => {
+    if (isAuthenticating) return;
+    setAuthError("");
     setIsAuthenticating(true);
     const provider = new GoogleAuthProvider();
     // hd="iitbbs.ac.in" is a *hint* to Google to show iitbbs accounts first.
     // The hard enforcement happens in onAuthStateChanged above.
-    provider.setCustomParameters({ hd: ALLOWED_EMAIL_DOMAIN });
+    // prompt: "select_account" always shows Google's account chooser, so someone who picked a
+    // personal account by mistake can pick their institute account next time.
+    provider.setCustomParameters({ hd: ALLOWED_EMAIL_DOMAIN, prompt: "select_account" });
 
     try {
-      await signInWithPopup(auth, provider);
-      // onAuthStateChanged fires next and setCurrentUser is called there.
+      const result = await signInWithPopup(auth, provider);
+      // A non-institute account: onAuthStateChanged signs it out and sets the message. Stay on the
+      // sign-in page so the message can be read.
+      if (!(result.user.email || "").toLowerCase().endsWith(`@${ALLOWED_EMAIL_DOMAIN}`)) {
+        setAuthError(WRONG_ACCOUNT_MESSAGE);
+        setIsAuthenticating(false);
+        return;
+      }
+      // onAuthStateChanged fires and setCurrentUser is called there.
       const fromLocation = (location.state as { from?: { pathname: string; search?: string } })?.from;
       const from = fromLocation ? `${fromLocation.pathname}${fromLocation.search || ""}` : "/app";
       navigate(from, { replace: true });
     } catch (error: unknown) {
       const code = (error as { code?: string }).code;
-      // "auth/popup-closed-by-user" just means they closed the window — not an error.
-      if (code !== "auth/popup-closed-by-user") {
-        alert("Sign-in failed. Please try again.");
-      }
+      setAuthError(signInErrorMessage(code));
       setIsAuthenticating(false);
     }
   };
@@ -421,6 +487,9 @@ export function useAppState() {
     navigate("/app");
     await signOut(auth);
     // onAuthStateChanged fires and sets currentUser to null.
+    // Forget the Leaving soon board only now: forgetting it first made Home, which opens while
+    // sign-out is still running, ask Firestore for the board just as the sign-in ended.
+    forgetLeavingSoon();
   };
 
   // ── Post Ride handler ──────────────────────────────────────────────────────
@@ -469,23 +538,24 @@ export function useAppState() {
       dateVal < now ||
       (dateVal === now && timeVal < nowTime)
     ) {
-      alert("You cannot post a ride in the past.");
+      setPostMessage("That time has already passed. Pick a later date or time.");
       isPostingRef.current = false;
       return;
     }
 
     if (fromVal === toVal) {
-      alert("From and To locations cannot be the same.");
+      setPostMessage("Pick two different places for From and To.");
       isPostingRef.current = false;
       return;
     }
 
     setIsPosting(true);
     setPostMessage("");
+    setLastPostedRide(null);
 
     try {
       const departureAt = buildDepartureTimestamp(dateVal, timeVal);
-      await postRide({
+      const newRide = {
         postedBy: {
           uid: currentUser.uid,
           email: currentUser.email || "",
@@ -501,9 +571,11 @@ export function useAppState() {
         availableSeats: availableSeatsVal,
         farePerPerson: fareStr !== "" ? Number(fareStr) : null,
         notes: notesVal,
-        status: "active",
+        status: "active" as const,
         createdAt: Timestamp.now(),
-      }, contactVal);
+      };
+      const rideId = await postRide(newRide, contactVal);
+      setLastPostedRide({ id: rideId, ...newRide });
 
       if (saveContactVal && profileStatus === "ready" && !userProfile?.contact && CONTACT_REGEX.test(contactVal)) {
         const uid = currentUser.uid;
@@ -572,7 +644,7 @@ export function useAppState() {
     setSearchResults([]);
 
     try {
-      const ridesOnDate = await getRidesByDateCached(date);
+      const ridesOnDate = await getRidesForRouteCached(date, routeKeyFor({ from, to }));
       const now = nowSeconds();
 
       // Active, not yet departed, with a free seat, on the searched route (same rule as alerts).
@@ -706,67 +778,59 @@ export function useAppState() {
   // { fresh: true } skips the one-minute ride cache (the Refresh button on the profile).
   const loadMyRides = async (options?: { fresh?: boolean }) => {
     if (!currentUser) return;
+    const uid = currentUser.uid;
     setMyRidesLoading(true);
     setMyRidesError("");
     try {
-      const rides = await getMyRidesCached(currentUser.uid, options);
+      const rides = await getMyRidesCached(uid, options);
+      if (auth.currentUser?.uid !== uid) return; // signed out or switched account meanwhile
       setMyRides(rides);
+      setMyRidesLoaded(true);
     } catch {
+      if (auth.currentUser?.uid !== uid) return;
       setMyRidesError("Could not load your rides. Please check your connection.");
     } finally {
       setMyRidesLoading(false);
     }
   };
 
+  // Cancelling and changing seats are confirmed and reported on the ride's own ticket (RideCard):
+  // these throw when Firestore refuses or the connection fails, and the ticket shows the message.
   const handleCancelRide = async (rideId: string) => {
-    if (!confirm("Cancel this ride? Others won't see it anymore.")) return;
-    try {
-      await cancelRide(rideId);
-      // Update local state immediately — no need to re-fetch.
-      setMyRides((prev) =>
-        prev.map((r) => (r.id === rideId ? { ...r, status: "cancelled" } : r)),
-      );
-    } catch {
-      alert("Could not cancel. Please try again.");
-    }
+    await cancelRide(rideId);
+    // Update local state immediately — no need to re-fetch.
+    setMyRides((prev) =>
+      prev.map((r) => (r.id === rideId ? { ...r, status: "cancelled" } : r)),
+    );
   };
 
   const handleUpdateSeats = async (rideId: string, newSeats: number) => {
-    try {
-      await updateAvailableSeats(rideId, newSeats);
-      setMyRides((prev) =>
-        prev.map((r) => (r.id === rideId ? { ...r, availableSeats: newSeats } : r)),
-      );
-    } catch {
-      alert("Could not update seats. Please try again.");
-    }
+    await updateAvailableSeats(rideId, newSeats);
+    setMyRides((prev) =>
+      prev.map((r) => (r.id === rideId ? { ...r, availableSeats: newSeats } : r)),
+    );
   };
 
-  const handleShareRide = async (ride: Ride) => {
-    const shareUrl = `${window.location.origin}/search?id=${ride.id}`;
-    const title = "IITransit — Ride Share";
-    const text = `Ride from ${ride.from} → ${ride.to} on ${ride.date}. Seats available.`;
+  // Opens the phone's share sheet, or copies the link where there is none. The button that called
+  // it shows the result (RideCard, the "Ride posted" card).
+  const handleShareRide = async (ride: Ride): Promise<ShareResult> => {
+    const url = rideLink(window.location.origin, ride.id);
+    const text = shareText(ride, getLocalDateISO());
 
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: "IITransit ride", text, url });
+        return "shared";
+      } catch (err) {
+        if ((err as { name?: string }).name === "AbortError") return "cancelled";
+        // The share sheet refused (some desktop browsers): copy the link instead.
+      }
+    }
     try {
-      if (navigator.share) {
-        await navigator.share({ title, text, url: shareUrl });
-      } else {
-        await navigator.clipboard.writeText(`${text} ${shareUrl}`);
-        if (typeof showToast === "function") {
-          showToast("Link copied to clipboard!", "success");
-        } else {
-          alert("Link copied to clipboard!");
-        }
-      }
-    } catch (err) {
-      const code = (err as { name?: string }).name;
-      if (code !== "AbortError") {
-        if (typeof showToast === "function") {
-          showToast("Could not share. Try copying the link manually.", "error");
-        } else {
-          alert("Could not share. Try copying the link manually.");
-        }
-      }
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      return "copied";
+    } catch {
+      return "failed";
     }
   };
 
@@ -854,57 +918,22 @@ export function useAppState() {
     }
   };
 
-  const renderUpcomingRide = (ride: Ride) => {
-    const n = ride.contactClicks ?? 0;
-    return (
-      <div key={ride.id}>
-        {/* Nudge Banner */}
-        {n >= 1 &&
-          ride.status === "active" &&
-          !dismissedNudgeIds.has(ride.id) && (
-            <div
-              className={cn(
-                "mb-3 flex items-start justify-between gap-3 rounded-xl px-4 py-3 text-sm",
-                isDark
-                  ? "bg-[#1A2540] text-[#CBD5E1] border border-[rgba(255,255,255,0.06)]"
-                  : "bg-[#f0ebf8] text-[#5a3d7a] border border-[#ddd2ea]"
-              )}
-            >
-              <span>
-                {n} {n === 1 ? "student has" : "students have"} viewed your number. Set seats to 0 when you're full to stop messages.
-              </span>
-              <button
-                type="button"
-                aria-label="Dismiss"
-                onClick={() =>
-                  setDismissedNudgeIds((prev) => new Set(prev).add(ride.id))
-                }
-                className="shrink-0 opacity-60 hover:opacity-100 transition-opacity px-1 leading-none text-lg"
-              >
-                ×
-              </button>
-            </div>
-          )}
-
-        <RideCard
-          ride={ride}
-          dark={isDark}
-          showActions
-          onCancel={handleCancelRide}
-          onUpdateSeats={handleUpdateSeats}
-          onShare={handleShareRide}
-          onRevealContact={handleRevealContact}
-        />
-      </div>
-    );
-  };
-
-  // ── Shared style tokens ────────────────────────────────────────────────────
-  const cardBg = isDark ? "bg-[#121A2E] border border-[rgba(255,255,255,0.06)] shadow-[0_8px_32px_rgba(0,0,0,0.5)]" : "bg-[#f7f4fb]/95 shadow-[#8f75a9]/25";
-  const heading = isDark ? "text-[#F8FAFC]" : "text-slate-900";
-  const btnMain = isDark ? "bg-[#7C3AED] text-white hover:bg-[#8B5CF6]" : "bg-[#aa82bc] text-white hover:bg-[#9d74b2]";
-  const btnCyan = isDark ? "bg-[#2563EB] text-white hover:bg-[#3B82F6]" : "bg-[#a8deef] text-[#1f3145] hover:bg-[#96d5ea]";
-  const muted = isDark ? "text-[#CBD5E1]" : "text-[#5f6170]";
+  // One of your upcoming rides on Profile. The ticket also says how many students have viewed
+  // your number, until you hide that note.
+  const renderUpcomingRide = (ride: Ride) => (
+    <RideCard
+      key={ride.id}
+      ride={ride}
+      dark={isDark}
+      showActions
+      onCancel={handleCancelRide}
+      onUpdateSeats={handleUpdateSeats}
+      onShare={handleShareRide}
+      onRevealContact={handleRevealContact}
+      viewCount={dismissedNudgeIds.has(ride.id) ? 0 : ride.contactClicks ?? 0}
+      onDismissViews={(id) => setDismissedNudgeIds((prev) => new Set(prev).add(id))}
+    />
+  );
 
   return {
     navigate,
@@ -913,6 +942,7 @@ export function useAppState() {
     currentUser,
     isAuthenticating,
     authLoading,
+    authError,
     postMessage,
     isPosting,
     postDate,
@@ -922,6 +952,8 @@ export function useAppState() {
     postFrom,
     setPostFrom,
     postPrefill,
+    lastPostedRide,
+    setLastPostedRide,
     searchResults,
     setSearchPage,
     searchMessage,
@@ -937,11 +969,13 @@ export function useAppState() {
     alertsLoading,
     alertsLoaded,
     alertsError,
+    alertsCheckedAt,
     creatingAlert,
     watchMessage,
     myRides,
     myRidesLoading,
     myRidesError,
+    myRidesLoaded,
     userProfile,
     profileStatus,
     setHistoryPage,
@@ -979,11 +1013,6 @@ export function useAppState() {
     handleSaveContact,
     handleRemoveContact,
     renderUpcomingRide,
-    cardBg,
-    heading,
-    btnMain,
-    btnCyan,
-    muted,
   };
 }
 

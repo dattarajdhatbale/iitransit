@@ -1,7 +1,7 @@
 import type { Ride } from "../types";
 
 export const CONTACT_REGEX = /^[6-9]\d{9}$/;
-export const PAGE_SIZE = 5;
+export const PAGE_SIZE = 6; // past rides per page on Profile (2 or 3 per row on wide screens)
 
 export function sanitizeDigits(value: string): string {
   let d = value.replace(/\D/g, "");
@@ -17,16 +17,19 @@ export function partitionRides(
   const future: Ride[] = [];
   const history: Ride[] = [];
 
+  // A ride without a departure time (very old test data) counts as past rather than breaking the page.
+  const departure = (ride: Ride) => ride.departureAt?.seconds ?? 0;
+
   for (const ride of rides) {
-    if (ride.departureAt.seconds >= nowSeconds && ride.status !== "cancelled") {
+    if (departure(ride) >= nowSeconds && ride.status !== "cancelled") {
       future.push(ride);
     } else {
       history.push(ride);
     }
   }
 
-  future.sort((a, b) => a.departureAt.seconds - b.departureAt.seconds);
-  history.sort((a, b) => b.departureAt.seconds - a.departureAt.seconds);
+  future.sort((a, b) => departure(a) - departure(b));
+  history.sort((a, b) => departure(b) - departure(a));
 
   return {
     nextRide: future[0] ?? null,

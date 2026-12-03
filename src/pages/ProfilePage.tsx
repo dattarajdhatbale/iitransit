@@ -1,40 +1,45 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/pages/ProfilePage.tsx
 //
-// Profile: saved phone number, the next ride, upcoming rides and ride history.
-// State and handlers come from useApp() (src/app/useAppState.tsx).
+// Profile: your name and email, your saved WhatsApp number, Sign out, and your rides: upcoming
+// rides as tickets (seats, Share, Cancel) and past or cancelled rides as stubs, 6 a page.
+// On wide screens the profile card sits on the left and your rides on the right.
+// State and handlers come from useApp() (src/app/useAppState.tsx). The number form still submits
+// a `contact` field to handleSaveContact, exactly as before the redesign.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { useRef } from "react";
 import { Avatar } from "../components/Avatar";
-import { RefreshIcon } from "../components/icons";
-import { cn } from "../utils/cn";
-import { sanitizeDigits } from "../utils/profileUtils";
-import { Pagination } from "../components/Pagination";
-import { BackButton } from "../components/BackButton";
+import { TopBar } from "../components/TopBar";
+import { PageHeader } from "../components/PageHeader";
+import { Footer } from "../components/Footer";
+import { Pager } from "../components/Pager";
 import { RideCard } from "../components/RideCard";
+import { PlusIcon, RefreshIcon, SignOutIcon, TrashIcon } from "../components/ixIcons";
+import { sanitizeDigits } from "../utils/profileUtils";
+import { cn } from "../utils/cn";
 import { useApp } from "../app/AppContext";
+
+// The two messages handleSaveContact / handleRemoveContact set that are not errors.
+const CONTACT_OK = new Set(["Number saved.", "Number removed."]);
 
 export function ProfilePage() {
   const {
     navigate,
     isDark,
-    cardBg,
     currentUser,
-    heading,
-    muted,
     handleLogout,
     profileStatus,
     loadUserProfile,
     handleSaveContact,
     userProfile,
     isSavingContact,
-    btnMain,
     handleRemoveContact,
     contactStatusMessage,
     loadMyRides,
     setHistoryPage,
     myRidesLoading,
-    btnCyan,
+    myRidesLoaded,
     myRidesError,
     myRides,
     nextRide,
@@ -50,218 +55,213 @@ export function ProfilePage() {
     history,
   } = useApp();
 
-  return (
-    <section className="mx-auto flex min-h-[85vh] w-full max-w-4xl animate-rise flex-col">
-      <BackButton onClick={() => navigate("/app")} dark={isDark} />
-      <div className="mx-auto w-full max-w-2xl space-y-6">
-        {/* a) Account card */}
-        <div className={cn("rounded-3xl p-6 md:p-8 shadow-xl", cardBg)}>
-          <div className="flex items-center justify-between gap-4 flex-wrap">
-            <div className="flex items-center gap-4">
-              <Avatar
-                photoURL={currentUser?.photoURL}
-                name={currentUser?.displayName}
-                email={currentUser?.email}
-                className="h-16 w-16"
-              />
-              <div>
-                <h2 className={cn("text-xl font-bold", heading)}>
-                  {currentUser?.displayName || "Student"}
-                </h2>
-                {currentUser?.email && (
-                  <p className={cn("text-sm", muted)}>{currentUser.email}</p>
-                )}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="rounded-full px-4 py-1.5 text-sm font-semibold bg-red-100 text-red-700 hover:bg-red-200 transition-all"
-            >
-              Sign Out
-            </button>
-          </div>
+  const historyRef = useRef<HTMLDivElement>(null);
+  const savedContact = userProfile?.contact ?? "";
+  const numberBusy = profileStatus !== "ready" || isSavingContact;
+  const upcomingRides = nextRide ? [nextRide, ...upcoming] : upcoming;
+
+  // Changing the page of past rides brings their heading back into view if it scrolled away.
+  const changeHistoryPage = (page: number) => {
+    setHistoryPage(page);
+    const top = historyRef.current?.getBoundingClientRect().top;
+    if (top !== undefined && top < 0) historyRef.current?.scrollIntoView({ block: "start" });
+  };
+
+  // ── Your rides ──────────────────────────────────────────────────────────────
+  let rides;
+  if (!myRidesLoaded && myRidesError) {
+    rides = (
+      <div className="ix-empty">
+        <h2>Couldn't load your rides</h2>
+        <p>Check your connection and try again.</p>
+        <div className="ix-empty__actions">
+          <button type="button" className="ix-btn ix-btn--outline" onClick={() => void loadMyRides({ fresh: true })}>
+            <RefreshIcon size={16} />
+            Try again
+          </button>
         </div>
+      </div>
+    );
+  } else if (!myRidesLoaded) {
+    rides = (
+      <div className="ix-profile__skeleton" aria-label="Loading your rides">
+        <span />
+        <span />
+      </div>
+    );
+  } else if (myRides.length === 0) {
+    rides = (
+      <div className="ix-empty">
+        <h2>You haven’t posted any rides yet</h2>
+        <p>Rides you post show up here, so you can change seats or cancel.</p>
+        <div className="ix-empty__actions">
+          <button type="button" className="ix-btn ix-btn--primary" onClick={() => navigate("/post")}>
+            <PlusIcon />
+            Post a ride
+          </button>
+        </div>
+      </div>
+    );
+  } else {
+    rides = (
+      <>
+        {upcomingRides.length > 0 ? (
+          <div className="ix-profile__group">
+            <h3 className="ix-section-label">UPCOMING · {upcomingRides.length}</h3>
+            {upcomingRides.map((ride) => renderUpcomingRide(ride))}
+          </div>
+        ) : (
+          <p className="ix-msg">
+            No upcoming rides.{" "}
+            <button type="button" className="ix-link" onClick={() => navigate("/post")}>
+              Post a ride
+            </button>
+          </p>
+        )}
 
-        {/* b) Contact manager card */}
-        <div className={cn("rounded-3xl p-6 md:p-8 shadow-xl space-y-4", cardBg)}>
-          <h3 className={cn("text-xl font-bold", heading)}>WhatsApp number</h3>
-
-          {profileStatus === "loading" && (
-            <p className={cn("text-sm", muted)}>Loading…</p>
-          )}
-
-          {profileStatus === "error" && (
-            <div className="flex items-center gap-3">
-              <p className="text-sm text-red-500">Could not load your saved number.</p>
-              <button
-                type="button"
-                onClick={() => currentUser?.uid && loadUserProfile(currentUser.uid)}
-                className="text-sm font-semibold underline hover:opacity-80 transition-opacity"
-              >
-                Retry
-              </button>
+        {history.length > 0 && (
+          <div className="ix-profile__group" ref={historyRef}>
+            <h3 className="ix-section-label">PAST &amp; CANCELLED · {history.length}</h3>
+            <div className="ix-stubs">
+              {historyPageItems.map((ride) => (
+                <RideCard
+                  key={ride.id}
+                  ride={ride}
+                  dark={isDark}
+                  showActions
+                  onCancel={handleCancelRide}
+                  onUpdateSeats={handleUpdateSeats}
+                  onShare={handleShareRide}
+                  onRevealContact={handleRevealContact}
+                />
+              ))}
             </div>
-          )}
+            <Pager current={currentHistoryPage} total={historyTotalPages} onChange={changeHistoryPage} />
+          </div>
+        )}
+      </>
+    );
+  }
 
-          <form onSubmit={handleSaveContact} className="space-y-3">
-            <div className="flex gap-2 items-center flex-wrap sm:flex-nowrap">
-              <input
-                key={userProfile?.contact ?? "none"}
-                name="contact"
-                type="tel"
-                inputMode="numeric"
-                pattern="[6-9][0-9]{9}"
-                title="Enter a valid 10-digit Indian mobile number"
-                required
-                disabled={profileStatus !== "ready" || isSavingContact}
-                defaultValue={userProfile?.contact ?? ""}
-                onInput={(e) => {
-                  e.currentTarget.value = sanitizeDigits(e.currentTarget.value);
-                }}
-                placeholder="WhatsApp / phone number"
-                className="field-input flex-1"
-              />
-              <button
-                type="submit"
-                disabled={profileStatus !== "ready" || isSavingContact}
-                className={cn(
-                  "rounded-full px-5 py-2 text-sm font-semibold transition-all shrink-0",
-                  btnMain,
-                  (profileStatus !== "ready" || isSavingContact) && "opacity-60 cursor-not-allowed"
-                )}
-              >
+  return (
+    <section className="ix-page animate-rise">
+      <TopBar wideOnly />
+      <PageHeader title="Profile" onBack={() => navigate("/app")} />
+
+      <div className="ix-profile">
+        {/* ── Profile card ── */}
+        <section className="ix-panel ix-profile__card" aria-label="Your profile">
+          <div className="ix-profile__who">
+            <Avatar
+              photoURL={currentUser?.photoURL}
+              name={currentUser?.displayName}
+              email={currentUser?.email}
+              className="ix-profile__avatar"
+            />
+            <div className="ix-profile__name">
+              <h2>{currentUser?.displayName || "Student"}</h2>
+              {currentUser?.email && <span>{currentUser.email}</span>}
+            </div>
+          </div>
+
+          <form className="ix-profile__number" onSubmit={handleSaveContact} aria-label="Your WhatsApp number">
+            <label htmlFor="profile-contact" className="ix-label">
+              WHATSAPP NUMBER
+            </label>
+            <div className="ix-profile__row">
+              <div className="ix-input ix-input--mono">
+                <span className="ix-input__affix">+91</span>
+                <input
+                  id="profile-contact"
+                  key={savedContact || "none"}
+                  name="contact"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  pattern="[6-9][0-9]{9}"
+                  title="A 10-digit Indian mobile number"
+                  required
+                  disabled={numberBusy}
+                  defaultValue={savedContact}
+                  placeholder={profileStatus === "loading" ? "Loading…" : "10-digit number"}
+                  onInput={(e) => {
+                    e.currentTarget.value = sanitizeDigits(e.currentTarget.value);
+                  }}
+                />
+              </div>
+              <button type="submit" className="ix-btn ix-btn--primary" disabled={numberBusy}>
                 {isSavingContact ? "Saving…" : "Save"}
               </button>
-              {Boolean(userProfile?.contact) && (
+              {savedContact && (
                 <button
                   type="button"
-                  onClick={handleRemoveContact}
-                  disabled={profileStatus !== "ready" || isSavingContact}
-                  className={cn(
-                    "rounded-full px-4 py-2 text-sm font-semibold bg-red-100 text-red-700 hover:bg-red-200 transition-all shrink-0",
-                    (profileStatus !== "ready" || isSavingContact) && "opacity-60 cursor-not-allowed"
-                  )}
+                  className="ix-iconbtn ix-iconbtn--danger"
+                  aria-label="Remove saved number"
+                  onClick={() => void handleRemoveContact()}
+                  disabled={numberBusy}
                 >
-                  Remove
+                  <TrashIcon />
                 </button>
               )}
             </div>
 
+            {profileStatus === "error" && (
+              <p role="alert" className="ix-error">
+                Couldn't load your saved number.{" "}
+                <button
+                  type="button"
+                  className="ix-link"
+                  onClick={() => currentUser?.uid && void loadUserProfile(currentUser.uid)}
+                >
+                  Try again
+                </button>
+              </p>
+            )}
             {contactStatusMessage && (
               <p
-                aria-live="polite"
-                className={cn(
-                  "text-sm font-medium",
-                  contactStatusMessage === "Could not save. Please try again."
-                    ? "text-red-500"
-                    : "text-emerald-500"
-                )}
+                role={CONTACT_OK.has(contactStatusMessage) ? "status" : "alert"}
+                className={CONTACT_OK.has(contactStatusMessage) ? "ix-msg" : "ix-error"}
               >
                 {contactStatusMessage}
               </p>
             )}
-
-            <p className={cn("text-xs leading-relaxed", muted)}>
-              Pre-fills new rides. Past rides keep their original number.
-            </p>
+            <p className="ix-hint">Fills in new rides for you. Rides you’ve already posted keep their number.</p>
           </form>
-        </div>
 
-        {/* c) My Rides card */}
-        <div className={cn("rounded-3xl p-6 md:p-8 shadow-xl", cardBg)}>
-          <div className="mb-7 flex items-center justify-between gap-4">
-            <h2 className={cn("text-xl font-bold", heading)}>My Rides</h2>
+          <button type="button" className="ix-btn ix-btn--signout" onClick={() => void handleLogout()}>
+            <SignOutIcon size={17} />
+            Sign out
+          </button>
+        </section>
+
+        {/* ── Your rides ── */}
+        <section className="ix-profile__rides" aria-labelledby="my-rides-title" aria-busy={myRidesLoading}>
+          <div className="ix-profile__ridehead">
+            <h2 id="my-rides-title">My rides</h2>
             <button
               type="button"
-              onClick={() => {
-                loadMyRides({ fresh: true });
-                setHistoryPage(1);
-              }}
+              className="ix-roundbtn"
+              aria-label="Refresh my rides"
               disabled={myRidesLoading}
-              aria-label="Refresh rides"
-              className={cn(
-                "rounded-full p-2.5 text-sm font-semibold transition-all",
-                btnCyan,
-                myRidesLoading && "opacity-60 cursor-not-allowed"
-              )}
+              onClick={() => {
+                setHistoryPage(1);
+                void loadMyRides({ fresh: true });
+              }}
             >
-              <RefreshIcon className={cn("h-5 w-5", myRidesLoading && "animate-spin")} />
+              <span className={cn("ix-refresh", myRidesLoading && "is-spinning")}>
+                <RefreshIcon size={18} />
+              </span>
             </button>
           </div>
-
-          {myRidesError && (
-            <p className="text-red-500 text-center mb-4">{myRidesError}</p>
+          {myRidesLoaded && myRidesError && (
+            <p role="alert" className="ix-error">
+              {myRidesError}
+            </p>
           )}
-
-          {myRidesLoading && myRides.length === 0 ? (
-            <p className={cn("text-center text-lg", muted)}>Loading rides…</p>
-          ) : myRides.length === 0 && !myRidesError ? (
-            <div className="text-center space-y-4 py-4">
-              <p className={cn("text-lg", muted)}>You haven't posted any rides yet.</p>
-              <button
-                type="button"
-                onClick={() => navigate("/post")}
-                className={cn("rounded-full px-6 py-2.5 text-sm font-semibold transition-all", btnMain)}
-              >
-                Post a ride
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {nextRide && (
-                <div className="space-y-4">
-                  <p className={cn("text-xs font-semibold uppercase tracking-widest", muted)}>
-                    Next ride
-                  </p>
-                  {renderUpcomingRide(nextRide)}
-                </div>
-              )}
-
-              {upcoming.length > 0 && (
-                <div className="space-y-4">
-                  <p className={cn("text-xs font-semibold uppercase tracking-widest", muted)}>
-                    Other upcoming
-                  </p>
-                  {upcoming.map((ride) => renderUpcomingRide(ride))}
-                </div>
-              )}
-
-              {history.length > 0 && (
-                <div className="space-y-4">
-                  {(nextRide || upcoming.length > 0) && (
-                    <div className={cn("border-t pt-2", isDark ? "border-[rgba(255,255,255,0.06)]" : "border-[#ddd2ea]")} />
-                  )}
-                  <p className={cn("text-xs font-semibold uppercase tracking-widest", muted)}>
-                    Past & Cancelled
-                  </p>
-                  <div className="space-y-4">
-                    {historyPageItems.map((ride) => (
-                      <RideCard
-                        key={ride.id}
-                        ride={ride}
-                        dark={isDark}
-                        showActions
-                        onCancel={handleCancelRide}
-                        onUpdateSeats={handleUpdateSeats}
-                        onShare={handleShareRide}
-                        onRevealContact={handleRevealContact}
-                      />
-                    ))}
-                  </div>
-
-                  <Pagination
-                    currentPage={currentHistoryPage}
-                    totalPages={historyTotalPages}
-                    onPageChange={setHistoryPage}
-                    isDark={isDark}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+          {rides}
+        </section>
       </div>
+      <Footer wideOnly />
     </section>
   );
 }

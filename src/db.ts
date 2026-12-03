@@ -32,19 +32,32 @@ import {
   query,
   where,
   getDocs,
+  orderBy,
+  limit,
   Timestamp,
   increment,
   writeBatch,
   type DocumentSnapshot,
 } from "firebase/firestore";
 
-import { db }             from "./firebase";
+import { auth, db }       from "./firebase";
 import type { Ride, NewRide, UserProfile } from "./types";
 export type { Ride, UserProfile } from "./types";
 import { buildAlertId, MAX_SEEN_IDS, type RideAlert } from "./utils/alertUtils";
 export type { RideAlert } from "./utils/alertUtils";
 import { nextRevealQuota, revealId } from "./utils/revealUtils";
 import { TtlCache, type CacheOptions } from "./utils/ttlCache";
+import { routeCacheKey, type RouteKey } from "./utils/routeQuery";
+import {
+  boardRideFrom,
+  forgetSavedBoard,
+  readSavedBoard,
+  saveBoard,
+  type BoardRide,
+  type SavedBoard,
+} from "./utils/homeDisplay";
+import { getTrueTime } from "./utils/timeUtils";
+import { LEAVING_SOON_CACHE_MS, LEAVING_SOON_FETCH } from "./constants";
 
 // The Firestore collection name. All rides live at /rides/{auto-id}
 const RIDES_COLLECTION = "rides";
@@ -138,8 +151,9 @@ export async function getMyRides(uid: string): Promise<Ride[]> {
 
   // Sort client-side: soonest departure first within future rides,
   // then past rides chronologically.
+  // (?. guards a very old ride saved without a departure time, which would otherwise break the list.)
   return rides.sort(
-    (a, b) => b.departureAt.seconds - a.departureAt.seconds,
+    (a, b) => (b.departureAt?.seconds ?? 0) - (a.departureAt?.seconds ?? 0),
   );
 }
 
@@ -158,8 +172,40 @@ const RIDE_CACHE_TTL_MS = 60 * 1000;
 const ridesByDateCache = new TtlCache<Ride[]>(RIDE_CACHE_TTL_MS);
 const myRidesCache = new TtlCache<Ride[]>(RIDE_CACHE_TTL_MS);
 
-export function getRidesByDateCached(date: string, options?: CacheOptions): Promise<Ride[]> {
-  return ridesByDateCache.get(date, () => getRidesByDate(date), options);
+// ─────────────────────────────────────────────────────────────────────────────
+// RIDES FOR ONE ROUTE
+//
+// Search and watched searches always have a transit hub at one end, so they ask only for active
+// rides that start or end at that hub on that date, not every ride on the date. Equality filters
+// alone need no composite index; if Firestore ever asks for one anyway, this falls back to the
+// whole date (still correct, only more reads) and says so in the console.
+// ─────────────────────────────────────────────────────────────────────────────
+async function getRidesForRoute(date: string, route: RouteKey | null): Promise<Ride[]> {
+  if (!route) return getRidesByDate(date);
+  const q = query(
+    collection(db, RIDES_COLLECTION),
+    where("date", "==", date),
+    where(route.field, "==", route.hub),
+    where("status", "==", "active"),
+  );
+  try {
+    const snapshot = await getDocs(q);
+    return ridesFromSnapshot(snapshot);
+  } catch (err) {
+    if ((err as { code?: string })?.code === "failed-precondition") {
+      console.warn("[IITransit] The route query needs a Firestore index; searching the whole date instead.", err);
+      return getRidesByDate(date);
+    }
+    throw err;
+  }
+}
+
+export function getRidesForRouteCached(
+  date: string,
+  route: RouteKey | null,
+  options?: CacheOptions,
+): Promise<Ride[]> {
+  return ridesByDateCache.get(routeCacheKey(date, route), () => getRidesForRoute(date, route), options);
 }
 
 export function getMyRidesCached(uid: string, options?: CacheOptions): Promise<Ride[]> {
@@ -169,6 +215,73 @@ export function getMyRidesCached(uid: string, options?: CacheOptions): Promise<R
 export function forgetCachedRides(): void {
   ridesByDateCache.clear();
   myRidesCache.clear();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LEAVING SOON (the board on Home)
+//
+// The next LEAVING_SOON_FETCH departures from now, soonest first: one range filter and an order
+// on the same field (departureAt), which Firestore's automatic index serves, so no composite
+// index is needed. Home then shows the ones that are active, have a free seat and aren't yours.
+//
+// The result is kept in this device's storage for LEAVING_SOON_CACHE_MS (by the device's own
+// clock, which only has to agree with itself), so reopening the app within that time costs no
+// reads. Two calls at once share one request. { fresh: true } skips the saved copy.
+// ─────────────────────────────────────────────────────────────────────────────
+function deviceStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+async function getLeavingSoon(): Promise<BoardRide[]> {
+  const q = query(
+    collection(db, RIDES_COLLECTION),
+    where("departureAt", ">=", Timestamp.fromMillis(getTrueTime())),
+    orderBy("departureAt"),
+    limit(LEAVING_SOON_FETCH),
+  );
+  try {
+    const snapshot = await getDocs(q);
+    return snapshot.docs
+      .map((d) => boardRideFrom(d.id, d.data()))
+      .filter((r): r is BoardRide => r !== null);
+  } catch (err) {
+    // Signing out while this was running is expected to fail ("permission-denied"): say nothing then.
+    if (auth.currentUser) console.warn("[IITransit] Leaving soon could not load.", err);
+    throw err;
+  }
+}
+
+let leavingSoonInFlight: Promise<SavedBoard> | null = null;
+let leavingSoonGeneration = 0; // bumped by forgetLeavingSoon, so a request already running isn't saved
+
+export function getLeavingSoonBoard(options?: CacheOptions): Promise<SavedBoard> {
+  if (!options?.fresh) {
+    const saved = readSavedBoard(deviceStorage(), Date.now(), LEAVING_SOON_CACHE_MS);
+    if (saved) return Promise.resolve(saved);
+  }
+  if (!leavingSoonInFlight) {
+    const generation = leavingSoonGeneration;
+    leavingSoonInFlight = getLeavingSoon()
+      .then((rides) => {
+        const board: SavedBoard = { savedAt: Date.now(), rides };
+        if (generation === leavingSoonGeneration) saveBoard(deviceStorage(), board);
+        return board;
+      })
+      .finally(() => {
+        leavingSoonInFlight = null;
+      });
+  }
+  return leavingSoonInFlight;
+}
+
+// On sign-out, so a shared computer doesn't keep the list.
+export function forgetLeavingSoon(): void {
+  leavingSoonGeneration += 1;
+  forgetSavedBoard(deviceStorage());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
