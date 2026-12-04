@@ -150,7 +150,7 @@ export function HomePage() {
 
   return (
     <section className="ix-page ix-home animate-rise">
-      <TopBar />
+      <TopBar themeToggle />
 
       <div className={nextCard ? "ix-home__hero" : "ix-home__hero ix-home__hero--solo"}>
         <div className="ix-home__greet">

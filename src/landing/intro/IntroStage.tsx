@@ -99,7 +99,10 @@ export default function IntroStage({
           isMobile ? "h-14 gap-2 px-3" : "h-16 gap-3 px-4 md:px-10"
         }`}
       >
-        <span className={`font-['Space_Grotesk'] font-bold tracking-tight ${isMobile ? "text-lg" : "text-xl"} ${ink}`}>
+        <span
+          className={`font-extrabold tracking-tight ${isMobile ? "text-lg" : "text-xl"} ${ink}`}
+          style={{ fontFamily: '"Bricolage Grotesque", "Inter", system-ui, sans-serif' }}
+        >
           IITransit
         </span>
         <div className={`flex items-center ${isMobile ? "gap-1.5" : "gap-2"}`}>

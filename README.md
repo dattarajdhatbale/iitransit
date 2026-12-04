@@ -63,7 +63,7 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 | Deployment | Vercel |
 | PWA | vite-plugin-pwa |
 | Animation | GSAP 3 with ScrollTrigger (landing page only) |
-| Fonts | Inter, Space Grotesk and Onest (landing page headings), all self-hosted via Fontsource |
+| Fonts | Inter (text), Onest (headings), JetBrains Mono (times and codes) and Bricolage Grotesque (the IITransit wordmark), all self-hosted via Fontsource |
 | Testing | Vitest |
 
 ---

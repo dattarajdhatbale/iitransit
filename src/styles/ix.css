@@ -74,7 +74,7 @@
   --ix-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ix-head: "Onest Variable", "Inter", system-ui, sans-serif;
   --ix-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --ix-brand: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --ix-brand: "Bricolage Grotesque", "Inter", system-ui, sans-serif; /* the wordmark only */
 }
 
 html.dark-mode {
@@ -604,9 +604,9 @@ html.dark-mode { color-scheme: dark; }
 html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box-shadow: none; }
 .ix-wordmark {
   font-family: var(--ix-brand);
-  font-weight: 700;
+  font-weight: 800;
   font-size: 27px;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   color: var(--ix-ink);
   text-decoration: none;
   white-space: nowrap;
@@ -1915,4 +1915,30 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 .ix-footer--wide { display: none; }
 @media (min-width: 900px) {
   .ix-footer--wide { display: flex; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   V1: on wide screens the main form buttons are as wide as their words, not the whole column.
+   Phones keep them full width, where they are easiest to reach with a thumb.
+═══════════════════════════════════════════════════════════════════════════ */
+@media (min-width: 960px) {
+  .ix-submit {
+    align-self: flex-end;
+    width: auto;
+    min-width: 280px;
+    max-width: 100%;
+    padding: 10px 36px;
+  }
+  .ix-search-layout .ix-btn--block {
+    align-self: flex-end;
+    width: auto;
+    padding: 0 28px;
+  }
+}
+
+/* Very narrow phones (under 360px): the Home top bar's toggle, wordmark and buttons would touch,
+   so the wordmark gets a little smaller and takes only the room left between them. */
+@media (max-width: 359px) {
+  .ix-topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; }
+  .ix-wordmark { justify-self: center; font-size: 22px; }
 }
