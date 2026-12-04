@@ -49,7 +49,7 @@
   --lp-band-line: rgba(255, 255, 255, 0.08);
   --lp-band-border: transparent;
 
-  --lp-font-word: "Space Grotesk", "Inter", system-ui, sans-serif; /* wordmark, as in the app */
+  --lp-font-word: "Bricolage Grotesque", "Inter", system-ui, sans-serif; /* wordmark, as in the app */
   --lp-font-head: "Onest Variable", "Inter", system-ui, sans-serif; /* headings (self-hosted, Fontsource) */
   --lp-font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --lp-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -373,8 +373,8 @@ html.dark-mode .lp .lp-intro {
   gap: 8px;
 }
 .lp .lp-wordmark {
-  font: 700 22px/1 var(--lp-font-word);
-  letter-spacing: -0.05em;
+  font: 800 22px/1 var(--lp-font-word);
+  letter-spacing: -0.03em;
   text-decoration: none;
   color: var(--lp-ink);
 }
@@ -1731,6 +1731,12 @@ html.dark-mode .lp .lp-intro {
 @media (max-width: 380px) {
   .lp .lp-duo {
     zoom: 0.51;
+  }
+}
+/* Very narrow phones: a slightly smaller wordmark keeps the top bar's buttons on screen. */
+@media (max-width: 359px) {
+  .lp .lp-wordmark {
+    font-size: 19px;
   }
 }
 

@@ -63,7 +63,7 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 | Deployment | Vercel |
 | PWA | vite-plugin-pwa |
 | Animation | GSAP 3 with ScrollTrigger (landing page only) |
-| Fonts | Inter, Space Grotesk and Onest (landing page headings), all self-hosted via Fontsource |
+| Fonts | Inter (text), Onest (headings), JetBrains Mono (times and codes) and Bricolage Grotesque (the IITransit wordmark), all self-hosted via Fontsource |
 | Testing | Vitest |
 
 ---
@@ -163,7 +163,7 @@ src/
   components/
     RideCard.tsx       One ride: someone else's (Show contact), your upcoming ticket, or a past stub
     PageHeader.tsx     Every page but Home: back button and title
-    Footer.tsx         Send feedback · LinkedIn (on Home, and on wide screens elsewhere)
+    Footer.tsx         Send feedback · LinkedIn (on Home only)
     TopBar.tsx         Theme toggle, IITransit, the watched-searches bell and your avatar
     RoutePicker.tsx    Campus place + transit hub tiles, with the swap button
     LeavingSoon.tsx    Home's board of the next rides with a free seat (cached on the device)
