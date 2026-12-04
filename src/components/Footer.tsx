@@ -1,19 +1,17 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/Footer.tsx
 //
-// The footer: Send feedback · LinkedIn. Always on Home; `wideOnly` shows it on wide screens only
-// (the other pages, where phones show just the page itself).
+// The footer: Send feedback · LinkedIn. Shown on Home only; the other pages are just the page.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { cn } from "../utils/cn";
 import { FeedbackIcon, LinkedInIcon } from "./ixIcons";
 
 const FEEDBACK_URL = "https://forms.gle/tfoRdKjGRmBJkwSM9";
 const LINKEDIN_URL = "https://www.linkedin.com/in/dattarajdhatbale/";
 
-export function Footer({ wideOnly = false }: { wideOnly?: boolean }) {
+export function Footer() {
   return (
-    <footer className={cn("ix-footer", wideOnly && "ix-footer--wide")}>
+    <footer className="ix-footer">
       <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
         <FeedbackIcon size={16} />
         Send feedback

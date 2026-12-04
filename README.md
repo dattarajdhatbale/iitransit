@@ -163,7 +163,7 @@ src/
   components/
     RideCard.tsx       One ride: someone else's (Show contact), your upcoming ticket, or a past stub
     PageHeader.tsx     Every page but Home: back button and title
-    Footer.tsx         Send feedback · LinkedIn (on Home, and on wide screens elsewhere)
+    Footer.tsx         Send feedback · LinkedIn (on Home only)
     TopBar.tsx         Theme toggle, IITransit, the watched-searches bell and your avatar
     RoutePicker.tsx    Campus place + transit hub tiles, with the swap button
     LeavingSoon.tsx    Home's board of the next rides with a free seat (cached on the device)

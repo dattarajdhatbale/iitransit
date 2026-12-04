@@ -14,7 +14,6 @@ import { sanitizeDigits } from "../utils/profileUtils";
 import { fareView, formatRideDay, placeInfo, rideLink } from "../utils/rideDisplay";
 import { TopBar } from "../components/TopBar";
 import { PageHeader } from "../components/PageHeader";
-import { Footer } from "../components/Footer";
 import { RoutePicker, type CampusOption } from "../components/RoutePicker";
 import { DateField } from "../components/DateField";
 import { RideCard } from "../components/RideCard";
@@ -448,7 +447,6 @@ export function PostRidePage() {
           {submitBlock}
         </div>
       </form>
-      <Footer wideOnly />
     </section>
   );
 }

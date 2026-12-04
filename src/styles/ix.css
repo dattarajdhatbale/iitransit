@@ -1911,12 +1911,6 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 .ix-confirm__text { flex: 1 1 180px; font-size: 13.5px; line-height: 1.4; font-weight: 600; color: var(--ix-ink); }
 .ix-confirm__actions { display: flex; gap: 8px; }
 
-/* The footer on pages other than Home: wide screens only */
-.ix-footer--wide { display: none; }
-@media (min-width: 900px) {
-  .ix-footer--wide { display: flex; }
-}
-
 /* ═══════════════════════════════════════════════════════════════════════════
    V1: on wide screens the main form buttons are as wide as their words, not the whole column.
    Phones keep them full width, where they are easiest to reach with a thumb.

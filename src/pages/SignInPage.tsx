@@ -11,7 +11,6 @@ import { Navigate, useLocation } from "react-router-dom";
 import { ALLOWED_EMAIL_DOMAIN } from "../constants";
 import { TopBar } from "../components/TopBar";
 import { PageHeader } from "../components/PageHeader";
-import { Footer } from "../components/Footer";
 import { ArrowIcon, SignInIcon } from "../components/ixIcons";
 import { useApp } from "../app/AppContext";
 
@@ -68,7 +67,6 @@ export function SignInPage() {
           Your phone number is only shown to students who tap Show contact on a ride you post.
         </p>
       </div>
-      <Footer wideOnly />
     </section>
   );
 }
