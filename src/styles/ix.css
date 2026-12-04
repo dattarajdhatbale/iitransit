@@ -1923,7 +1923,7 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 ═══════════════════════════════════════════════════════════════════════════ */
 @media (min-width: 960px) {
   .ix-submit {
-    align-self: flex-end;
+    align-self: center;
     width: auto;
     min-width: 280px;
     max-width: 100%;
