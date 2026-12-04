@@ -7,6 +7,17 @@
 export const REVEALS_PER_DAY = 10;
 export const REVEAL_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+// Thrown when the student has used today's reveals; resetAtMs is when they can reveal again.
+// It lives here, not in db.ts, so the ride card can check for it without loading Firestore.
+export class RevealLimitError extends Error {
+  readonly resetAtMs: number;
+  constructor(resetAtMs: number) {
+    super("reveal-limit");
+    this.name = "RevealLimitError";
+    this.resetAtMs = resetAtMs;
+  }
+}
+
 // The rules only allow a new window once the old one has fully passed. Starting a new window a
 // minute later than the phone thinks it may covers a small clock difference with the server.
 const CLOCK_MARGIN_MS = 60 * 1000;

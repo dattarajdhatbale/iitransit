@@ -17,65 +17,13 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react
 import { getLeavingSoonBoard } from "../db";
 import { useApp } from "../app/AppContext";
 import { ALLOWED_EMAIL_DOMAIN, LEAVING_SOON_ROWS } from "../constants";
-import { cn } from "../utils/cn";
 import { getLocalDateISO, nowSeconds } from "../utils/dates";
-import { formatRideDay, hasSeatNumbers, placeInfo } from "../utils/rideDisplay";
-import {
-  boardFare,
-  boardRows,
-  boardVehicle,
-  updatedAgo,
-  type BoardRide,
-  type SavedBoard,
-} from "../utils/homeDisplay";
+import { boardRows, updatedAgo, type SavedBoard } from "../utils/homeDisplay";
+import { BoardRow, isPlainClick } from "./BoardRow";
 import { PlusIcon, RefreshIcon, SignInIcon } from "./ixIcons";
 
 // Shown in place of the rows while the first list loads.
 const SKELETON_ROWS = 4;
-
-// A plain click opens the ride in the app; a click with a modifier key (new tab) is left to the browser.
-function isPlainClick(e: MouseEvent) {
-  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-}
-
-function BoardRow({ ride, todayISO, onOpen }: { ride: BoardRide; todayISO: string; onOpen: () => void }) {
-  const from = placeInfo(ride.from);
-  const to = placeInfo(ride.to);
-  const day = formatRideDay(ride.date, todayISO);
-  const seats = hasSeatNumbers(ride) ? (ride.availableSeats as number) : null;
-  const label =
-    `${ride.time} ${day.includes(",") ? `on ${day}` : day.toLowerCase()}, ${from.code} to ${to.code}` +
-    (seats === null ? "" : `, ${seats} ${seats === 1 ? "seat" : "seats"} free`);
-  const href = `/search?id=${encodeURIComponent(ride.id)}`;
-
-  return (
-    <li>
-      <a
-        className="ix-board__row"
-        href={href}
-        aria-label={label}
-        onClick={(e) => {
-          if (!isPlainClick(e)) return;
-          e.preventDefault();
-          onOpen();
-        }}
-      >
-        <span className="ix-board__when">
-          <span className="ix-board__time">{ride.time}</span>
-          <span className="ix-board__day">{day}</span>
-        </span>
-        <span className="ix-board__to">
-          <span className={cn("ix-board__code", to.hub && `ix-hub-${to.hub}`)}>{to.code}</span>
-          {to.short && <span className="ix-board__name">{to.short}</span>}
-        </span>
-        <span className={cn("ix-board__from", from.hub && `ix-hub-${from.hub}`)}>{from.code}</span>
-        <span className="ix-board__vehicle">{boardVehicle(ride.vehicleType)}</span>
-        <span className="ix-board__seats">{seats === null ? "—" : seats}</span>
-        <span className="ix-board__each">{boardFare(ride.farePerPerson, ride.totalSeats)}</span>
-      </a>
-    </li>
-  );
-}
 
 export function LeavingSoon() {
   const { currentUser, navigate } = useApp();

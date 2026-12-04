@@ -29,9 +29,16 @@ function preloadLandingPage(): Plugin {
         if (!entry || !landing || landing.type !== "chunk") {
           throw new Error("preloadLandingPage: the LandingPage chunk was not found in the build");
         }
+        // The chunks the landing page imports (besides the main bundle), such as the app's ride card
+        // and styles that its example screens share with the app. Their CSS is preloaded too.
+        const shared = landing.imports.filter((f) => f !== entry.fileName);
+        const cssOf = (fileName: string): string[] => {
+          const chunk = ctx.bundle?.[fileName];
+          return chunk && chunk.type === "chunk" ? [...(chunk.viteMetadata?.importedCss ?? [])] : [];
+        };
         const files = {
-          js: [landing.fileName, ...landing.imports.filter((f) => f !== entry.fileName)].map((f) => base + f),
-          css: [...(landing.viteMetadata?.importedCss ?? [])].map((f) => base + f),
+          js: [landing.fileName, ...shared].map((f) => base + f),
+          css: [...new Set([landing.fileName, ...shared].flatMap(cssOf))].map((f) => base + f),
         };
         const script = `(function () {
   try {

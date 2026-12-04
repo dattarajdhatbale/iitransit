@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useMediaQuery } from "../intro/useMediaQuery";
-import { Phone, StatusBar } from "../parts/Phone";
-import { RideCard } from "../parts/RideCard";
-import { SearchScreen } from "../parts/SearchScreen";
-import { SHOTS, Screenshot } from "../parts/Screenshot";
+import { CardDemoScreen, HomeScreen, PostScreen } from "../parts/AppScreens";
+import { Phone } from "../parts/Phone";
 
 const STEPS = [
   {
@@ -15,7 +13,7 @@ const STEPS = [
     text: "Pick the route and the date. Leaving from RHR, BHR, MHR, L‑Gate or Main Gate all counts as campus.",
   },
   {
-    title: "Tap Show Contact",
+    title: "Tap Show contact",
     text: "Numbers stay hidden until you ask. Then it's one tap to WhatsApp.",
   },
 ];
@@ -27,6 +25,8 @@ const REVEALED_HINT = "In the app, that opens a WhatsApp chat with the poster.";
 // place and switches screen with the step in the middle of the screen.
 // Stacked layout (phones, short screens, Motion OFF): each step shows its own phone.
 // The phones always show the app's light theme, which contrasts with the band in both page themes.
+// The screens are the app's own (parts/AppScreens.tsx): Home, Post a ride, and a ride card whose
+// Show contact works. Only that card is interactive.
 export default function HowItWorksSection({ motionOn }: { motionOn: boolean }) {
   const roomy = useMediaQuery("(min-width: 901px) and (min-height: 720px)");
   const pinned = motionOn && roomy;
@@ -50,17 +50,19 @@ export default function HowItWorksSection({ motionOn }: { motionOn: boolean }) {
     return () => observer.disconnect();
   }, [pinned]);
 
-  // The layout swap remounts the card, so its Show Contact starts closed again; match the hint.
+  // The layout swap remounts the card, so its Show contact starts closed again; match the hint.
   useEffect(() => setRevealed(false), [pinned]);
 
   const onReveal = () => setRevealed(true);
-  const screens: ReactNode[] = [
-    <Screenshot key="home" light={SHOTS.homeLight} />,
-    <Screenshot key="post" light={SHOTS.postLight} />,
-    <CardScreen key="card" onReveal={onReveal} />,
-  ];
   const times = ["09:41", "09:42", "22:05"];
-  const hint = revealed ? REVEALED_HINT : "Tap Show Contact on the card.";
+  // Step i's screen. In the pinned layout the screens not on show are hidden and inert.
+  const screen = (i: number, className?: string, hidden?: boolean): ReactNode => {
+    const props = { tone: "light" as const, time: times[i], className, hidden };
+    if (i === 0) return <HomeScreen key="home" {...props} />;
+    if (i === 1) return <PostScreen key="post" {...props} />;
+    return <CardDemoScreen key="card" {...props} onReveal={onReveal} />;
+  };
+  const hint = revealed ? REVEALED_HINT : "Tap Show contact on the card.";
 
   return (
     <section className="lp-sec lp-band" id="how" aria-labelledby="lp-how-title">
@@ -93,10 +95,7 @@ export default function HowItWorksSection({ motionOn }: { motionOn: boolean }) {
                 {!pinned && (
                   <div className="lp-step-visual">
                     <Phone tone="light" decorative={i < 2}>
-                      <div className="lp-screen">
-                        <StatusBar time={times[i]} />
-                        {screens[i]}
-                      </div>
+                      {screen(i)}
                     </Phone>
                     {i === 2 && (
                       <p className="lp-tap-hint" aria-live="polite">
@@ -114,17 +113,7 @@ export default function HowItWorksSection({ motionOn }: { motionOn: boolean }) {
           <div className="lp-pin-col">
             <div className="lp-pin-phone">
               <Phone tone="light" decorative={false} className="lp-screens">
-                {screens.map((screen, i) => (
-                  <div
-                    key={i}
-                    className={`lp-screen${i === active ? " lp-screen-on" : ""}`}
-                    aria-hidden={i !== active || undefined}
-                    inert={i !== active}
-                  >
-                    <StatusBar time={times[i]} />
-                    {screen}
-                  </div>
-                ))}
+                {STEPS.map((_, i) => screen(i, i === active ? "lp-screen-on" : undefined, i !== active))}
                 <span className="lp-chip-float lp-signed" data-shown={active === 0} aria-hidden="true">
                   <span className="lp-ok">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
@@ -142,27 +131,5 @@ export default function HowItWorksSection({ motionOn }: { motionOn: boolean }) {
         )}
       </div>
     </section>
-  );
-}
-
-// Step 3's screen: a search with the ride card whose Show Contact works.
-function CardScreen({ onReveal }: { onReveal: () => void }) {
-  return (
-    <SearchScreen from="MHR" to="Khurda Road Junction Railway Station" days={4}>
-      <RideCard
-        from="MHR"
-        to="Khurda Road Junction Railway Station"
-        days={4}
-        time="22:30"
-        vehicle="Auto-rickshaw"
-        fare={250}
-        seats={{ left: 2, total: 3 }}
-        note="puri snsi sf express 20857"
-        postedBy="ROHAN DAS"
-        share
-        demo
-        onReveal={onReveal}
-      />
-    </SearchScreen>
   );
 }

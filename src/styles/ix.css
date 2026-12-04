@@ -3,12 +3,21 @@
 
    Every colour is a token. Light is the default; html.dark-mode (set from the
    theme toggle, see useAppState / theme.ts) switches every token to dark.
+   The landing page's example screens pin a scheme on a wrapper instead:
+   .ix-scheme-light / .ix-scheme-dark always use that scheme, and
+   .ix-scheme-invert uses the opposite of the page's.
+   Those example screens sit inside .ix-mock, a phone 375px wide, so the rules
+   that depend on the window's width end in :where(:not(.ix-mock *)) and leave
+   them in the phone layout. :where() adds no specificity, so in the app these
+   rules apply exactly as before.
    Class names start with ix- so they never collide with the older styles or
    with Tailwind utilities. These rules are not in a CSS layer, so they win over
    Tailwind's preflight and utilities on the same element.
 ═══════════════════════════════════════════════════════════════════════════ */
 
-:root {
+:root,
+.ix-scheme-light,
+html.dark-mode .ix-scheme-invert {
   /* Surfaces and text */
   --ix-bg: #F3EFF8;
   --ix-card: #FFFFFF;
@@ -75,9 +84,17 @@
   --ix-head: "Onest Variable", "Inter", system-ui, sans-serif;
   --ix-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --ix-brand: "Bricolage Grotesque", "Inter", system-ui, sans-serif; /* the wordmark only */
+
+  /* Pressed buttons in the theme toggle and segmented controls */
+  --ix-toggle-on-bg: #FFFFFF;
+  --ix-toggle-on-shadow: 0 1px 3px rgba(30, 26, 77, 0.2);
+  --ix-seg-on-bg: #FFFFFF;
+  --ix-seg-on-shadow: 0 1px 3px rgba(30, 26, 77, 0.18);
 }
 
-html.dark-mode {
+html.dark-mode,
+.ix-scheme-dark,
+html:not(.dark-mode) .ix-scheme-invert {
   --ix-bg: #0B1020;
   --ix-card: #141C33;
   --ix-ink: #F1ECFF;
@@ -130,6 +147,11 @@ html.dark-mode {
 
   --ix-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 14px 30px -18px rgba(0, 0, 0, 0.8);
   --ix-drop: drop-shadow(0 0 0.5px rgba(255, 255, 255, 0.28)) drop-shadow(0 10px 14px rgba(0, 0, 0, 0.45));
+
+  --ix-toggle-on-bg: #2E3A5E;
+  --ix-toggle-on-shadow: none;
+  --ix-seg-on-bg: #2A3556;
+  --ix-seg-on-shadow: none;
 }
 
 /* ── Hub colours: put ix-hub-<code> on an element to colour it and its children ── */
@@ -168,6 +190,8 @@ html.dark-mode {
 .ix-btn--danger:hover:not(:disabled) { background: var(--ix-danger-hover-bg); }
 .ix-btn--wa { background: var(--ix-wa); color: var(--ix-on-wa); }
 .ix-btn--wa:hover { background: var(--ix-wa-hover); color: var(--ix-on-wa); }
+/* An example button drawn as a label (the landing page's demo card) isn't clickable. */
+span.ix-btn { cursor: default; }
 
 .ix-iconbtn {
   display: inline-grid;
@@ -533,16 +557,21 @@ html.dark-mode {
 }
 
 @media (max-width: 360px) {
-  .ix-ride { padding: 14px; }
-  .ix-ticket__main, .ix-ticket__stub { padding-left: 14px; padding-right: 14px; }
-  .ix-place__code { font-size: 20px; }
+  .ix-ride:where(:not(.ix-mock *)) { padding: 14px; }
+  .ix-ticket__main:where(:not(.ix-mock *)),
+  .ix-ticket__stub:where(:not(.ix-mock *)) { padding-left: 14px; padding-right: 14px; }
+  .ix-place__code:where(:not(.ix-mock *)) { font-size: 20px; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Pages, header and forms (D2 onwards)
 ═══════════════════════════════════════════════════════════════════════════ */
 
-html.dark-mode { color-scheme: dark; }
+html.dark-mode,
+.ix-scheme-dark,
+html:not(.dark-mode) .ix-scheme-invert { color-scheme: dark; }
+.ix-scheme-light,
+html.dark-mode .ix-scheme-invert { color-scheme: light; }
 
 /* The background behind every app page. */
 .ix-app {
@@ -573,7 +602,7 @@ html.dark-mode { color-scheme: dark; }
 /* On sub-pages the top bar shows only on wide screens; phones get the back header alone. */
 .ix-topbar--wide { display: none; }
 @media (min-width: 900px) {
-  .ix-topbar--wide { display: grid; }
+  .ix-topbar--wide:where(:not(.ix-mock *)) { display: grid; }
 }
 .ix-toggle {
   justify-self: start;
@@ -596,12 +625,11 @@ html.dark-mode { color-scheme: dark; }
   cursor: pointer;
 }
 .ix-toggle button[aria-pressed="true"] {
-  background: var(--ix-card);
+  background: var(--ix-toggle-on-bg);
   color: var(--ix-ink);
-  box-shadow: 0 1px 3px rgba(30, 26, 77, 0.2);
+  box-shadow: var(--ix-toggle-on-shadow);
 }
 .ix-toggle button.is-sun[aria-pressed="true"] { color: #D97706; }
-html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box-shadow: none; }
 .ix-wordmark {
   font-family: var(--ix-brand);
   font-weight: 800;
@@ -612,7 +640,7 @@ html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box
   white-space: nowrap;
 }
 @media (min-width: 900px) {
-  .ix-wordmark { font-size: 34px; }
+  .ix-wordmark:where(:not(.ix-mock *)) { font-size: 34px; }
 }
 .ix-topbar__right {
   justify-self: end;
@@ -686,8 +714,8 @@ html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box
   color: var(--ix-ink);
 }
 @media (min-width: 900px) {
-  .ix-pagehead { gap: 14px; }
-  .ix-pagehead h1 { font-size: 30px; }
+  .ix-pagehead:where(:not(.ix-mock *)) { gap: 14px; }
+  .ix-pagehead h1:where(:not(.ix-mock *)) { font-size: 30px; }
 }
 
 .ix-roundbtn:focus-visible,
@@ -714,7 +742,7 @@ html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box
   box-shadow: var(--ix-shadow);
 }
 @media (min-width: 900px) {
-  .ix-panel { padding: 22px 20px; border-radius: 22px; }
+  .ix-panel:where(:not(.ix-mock *)) { padding: 22px 20px; border-radius: 22px; }
 }
 .ix-section-label {
   margin: 0;
@@ -912,7 +940,7 @@ html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box
 .ix-hubtile[aria-pressed="true"] { border-color: var(--hub); background: var(--hub-bg); }
 .ix-hubtile:hover { border-color: var(--hub); }
 @media (min-width: 900px) {
-  .ix-hubtile { height: 62px; }
+  .ix-hubtile:where(:not(.ix-mock *)) { height: 62px; }
 }
 /* A field that lines up with the route fields (under the marker column). */
 .ix-indent { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; }
@@ -920,14 +948,14 @@ html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box
 /* ── Find a ride ─────────────────────────────────────────────────────────── */
 .ix-search-layout { display: flex; flex-direction: column; gap: 22px; }
 @media (min-width: 960px) {
-  .ix-search-layout {
+  .ix-search-layout:where(:not(.ix-mock *)) {
     display: grid;
     grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
     gap: 28px;
     align-items: start;
   }
   /* The search form stays in view while you scroll a long list of results. */
-  .ix-search-layout > form { position: sticky; top: 24px; }
+  .ix-search-layout > form:where(:not(.ix-mock *)) { position: sticky; top: 24px; }
 }
 .ix-results { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .ix-results__head {
@@ -945,16 +973,16 @@ html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box
   color: var(--ix-ink);
 }
 @media (min-width: 900px) {
-  .ix-results__head h2 { font-size: 24px; }
+  .ix-results__head h2:where(:not(.ix-mock *)) { font-size: 24px; }
 }
 .ix-results__sub { font-size: 13.5px; color: var(--ix-quiet); }
 .ix-cards { display: flex; flex-direction: column; gap: 16px; }
 @media (min-width: 960px) {
-  .ix-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; align-items: stretch; }
+  .ix-cards:where(:not(.ix-mock *)) { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; align-items: stretch; }
 }
 .ix-shared { display: flex; flex-direction: column; gap: 12px; }
 @media (min-width: 960px) {
-  .ix-shared > .ix-ride { max-width: 560px; }
+  .ix-shared > .ix-ride:where(:not(.ix-mock *)) { max-width: 560px; }
 }
 
 .ix-watch {
@@ -1046,14 +1074,14 @@ html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box
 .ix-post__col { display: flex; flex-direction: column; gap: 26px; min-width: 0; }
 .ix-post__preview { display: none; }
 @media (min-width: 960px) {
-  .ix-post {
+  .ix-post:where(:not(.ix-mock *)) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 28px;
     align-items: start;
   }
-  .ix-post__col > .ix-panel { gap: 26px; }
-  .ix-post__preview { display: flex; flex-direction: column; gap: 12px; }
+  .ix-post__col > .ix-panel:where(:not(.ix-mock *)) { gap: 26px; }
+  .ix-post__preview:where(:not(.ix-mock *)) { display: flex; flex-direction: column; gap: 12px; }
 }
 .ix-panel h2 {
   margin: 0;
@@ -1064,7 +1092,7 @@ html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box
 }
 .ix-post__sub { display: none; }
 @media (min-width: 960px) {
-  .ix-post__sub { display: block; }
+  .ix-post__sub:where(:not(.ix-mock *)) { display: block; }
 }
 
 .ix-group { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -1099,8 +1127,7 @@ html.dark-mode .ix-toggle button[aria-pressed="true"] { background: #2E3A5E; box
   font-weight: 600;
   cursor: pointer;
 }
-.ix-seg button[aria-pressed="true"] { background: var(--ix-card); box-shadow: 0 1px 3px rgba(30, 26, 77, 0.18); }
-html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-shadow: none; }
+.ix-seg button[aria-pressed="true"] { background: var(--ix-seg-on-bg); box-shadow: var(--ix-seg-on-shadow); }
 .ix-seg button:focus-visible { outline: 2px solid var(--ix-focus); outline-offset: 1px; }
 
 /* A number with − and + (seats) */
@@ -1295,7 +1322,7 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 .ix-btn--card:hover:not(:disabled) { background: var(--ix-track); }
 
 @media (min-width: 900px) {
-  .ix-home__hero {
+  .ix-home__hero:where(:not(.ix-mock *)) {
     grid-template-columns: minmax(0, 1fr) minmax(340px, 440px);
     grid-template-areas: "greet next" "actions next";
     grid-template-rows: auto auto;
@@ -1303,15 +1330,15 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
     column-gap: 32px;
     row-gap: 22px;
   }
-  .ix-home__hero--solo {
+  .ix-home__hero--solo:where(:not(.ix-mock *)) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "greet" "actions";
   }
-  .ix-home__greet { align-self: end; gap: 8px; }
-  .ix-home__greet h1 { font-size: 44px; }
-  .ix-home__greet p { font-size: 17px; }
-  .ix-home__actions { align-self: start; display: flex; flex-wrap: wrap; gap: 12px; }
-  .ix-home__actions .ix-btn { padding: 0 22px; }
+  .ix-home__greet:where(:not(.ix-mock *)) { align-self: end; gap: 8px; }
+  .ix-home__greet h1:where(:not(.ix-mock *)) { font-size: 44px; }
+  .ix-home__greet p:where(:not(.ix-mock *)) { font-size: 17px; }
+  .ix-home__actions:where(:not(.ix-mock *)) { align-self: start; display: flex; flex-wrap: wrap; gap: 12px; }
+  .ix-home__actions .ix-btn:where(:not(.ix-mock *)) { padding: 0 22px; }
 }
 
 /* Your next ride */
@@ -1590,34 +1617,34 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 
 /* Very narrow phones: the station's name gives way to its code. */
 @media (max-width: 360px) {
-  .ix-board__name { display: none; }
+  .ix-board__name:where(:not(.ix-mock *)) { display: none; }
 }
 
 @media (min-width: 900px) {
-  .ix-board { padding: 18px 20px 12px; border-radius: 20px; }
-  .ix-board__title { font-size: 14px; }
-  .ix-board__cols,
-  .ix-board__row {
+  .ix-board:where(:not(.ix-mock *)) { padding: 18px 20px 12px; border-radius: 20px; }
+  .ix-board__title:where(:not(.ix-mock *)) { font-size: 14px; }
+  .ix-board__cols:where(:not(.ix-mock *)),
+  .ix-board__row:where(:not(.ix-mock *)) {
     grid-template-columns: 150px minmax(0, 1.6fr) 90px minmax(0, 1fr) 70px 100px;
     gap: 12px;
   }
-  .ix-board__row { padding: 11px 2px; }
-  .ix-board__vehicle,
-  .ix-board__each { display: block; }
-  .ix-board__row .ix-board__vehicle { font-size: 14px; color: var(--ix-board-quiet); }
-  .ix-board__each { text-align: right; }
-  .ix-board__row .ix-board__each {
+  .ix-board__row:where(:not(.ix-mock *)) { padding: 11px 2px; }
+  .ix-board__vehicle:where(:not(.ix-mock *)),
+  .ix-board__each:where(:not(.ix-mock *)) { display: block; }
+  .ix-board__row .ix-board__vehicle:where(:not(.ix-mock *)) { font-size: 14px; color: var(--ix-board-quiet); }
+  .ix-board__each:where(:not(.ix-mock *)) { text-align: right; }
+  .ix-board__row .ix-board__each:where(:not(.ix-mock *)) {
     font-family: var(--ix-mono);
     font-weight: 700;
     font-size: 15px;
     white-space: nowrap;
   }
-  .ix-board__when { flex-direction: row; align-items: baseline; gap: 8px; }
-  .ix-board__time { font-size: 18px; }
-  .ix-board__day { font-size: 12px; }
-  .ix-board__code { font-size: 16px; }
-  .ix-board__name { font-size: 14px; }
-  .ix-board__from { font-size: 14px; }
+  .ix-board__when:where(:not(.ix-mock *)) { flex-direction: row; align-items: baseline; gap: 8px; }
+  .ix-board__time:where(:not(.ix-mock *)) { font-size: 18px; }
+  .ix-board__day:where(:not(.ix-mock *)) { font-size: 12px; }
+  .ix-board__code:where(:not(.ix-mock *)) { font-size: 16px; }
+  .ix-board__name:where(:not(.ix-mock *)) { font-size: 14px; }
+  .ix-board__from:where(:not(.ix-mock *)) { font-size: 14px; }
 }
 
 /* Install IITransit */
@@ -1702,13 +1729,13 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 /* ── Profile ─────────────────────────────────────────────────────────────── */
 .ix-profile { display: flex; flex-direction: column; gap: 24px; }
 @media (min-width: 900px) {
-  .ix-profile {
+  .ix-profile:where(:not(.ix-mock *)) {
     display: grid;
     grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
     gap: 28px;
     align-items: start;
   }
-  .ix-profile__card { position: sticky; top: 24px; }
+  .ix-profile__card:where(:not(.ix-mock *)) { position: sticky; top: 24px; }
 }
 .ix-profile__card { gap: 18px; }
 .ix-profile__who { display: flex; align-items: center; gap: 14px; min-width: 0; }
@@ -1738,9 +1765,9 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 }
 .ix-profile__name span { font-size: 13px; color: var(--ix-quiet); overflow-wrap: anywhere; }
 @media (min-width: 900px) {
-  .ix-profile__avatar { width: 60px; height: 60px; }
-  .ix-profile__avatar > span { font-size: 22px; }
-  .ix-profile__name h2 { font-size: 18px; }
+  .ix-profile__avatar:where(:not(.ix-mock *)) { width: 60px; height: 60px; }
+  .ix-profile__avatar > span:where(:not(.ix-mock *)) { font-size: 22px; }
+  .ix-profile__name h2:where(:not(.ix-mock *)) { font-size: 18px; }
 }
 .ix-profile__number {
   display: flex;
@@ -1752,7 +1779,7 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 .ix-profile__row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
 .ix-profile__row .ix-input { flex: 1 1 150px; height: 48px; }
 @media (max-width: 360px) {
-  .ix-profile__row .ix-input { flex-basis: 100%; } /* Save and Remove move under the number together */
+  .ix-profile__row .ix-input:where(:not(.ix-mock *)) { flex-basis: 100%; } /* Save and Remove move under the number together */
 }
 .ix-profile__row .ix-btn { min-height: 48px; flex: none; }
 .ix-profile__row .ix-iconbtn { width: 48px; height: 48px; }
@@ -1777,12 +1804,12 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
   color: var(--ix-ink);
 }
 @media (min-width: 900px) {
-  .ix-profile__ridehead h2 { font-size: 26px; }
+  .ix-profile__ridehead h2:where(:not(.ix-mock *)) { font-size: 26px; }
 }
 .ix-profile__group { display: flex; flex-direction: column; gap: 14px; min-width: 0; scroll-margin-top: 16px; }
 .ix-stubs { display: flex; flex-direction: column; gap: 12px; }
 @media (min-width: 900px) {
-  .ix-stubs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .ix-stubs:where(:not(.ix-mock *)) { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 }
 
 /* ── Watched searches ────────────────────────────────────────────────────── */
@@ -1825,7 +1852,7 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 /* ── Sign in ─────────────────────────────────────────────────────────────── */
 .ix-signin { display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 460px; margin: 0 auto; }
 @media (min-width: 900px) {
-  .ix-signin { padding-top: 24px; }
+  .ix-signin:where(:not(.ix-mock *)) { padding-top: 24px; }
 }
 .ix-signin__card { gap: 18px; }
 .ix-signin__route {
@@ -1855,7 +1882,7 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 }
 .ix-signin__text p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ix-text); }
 @media (min-width: 900px) {
-  .ix-signin__text h2 { font-size: 26px; }
+  .ix-signin__text h2:where(:not(.ix-mock *)) { font-size: 26px; }
 }
 .ix-signin__only { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ix-quiet); text-align: center; }
 .ix-signin__note { margin: 0; padding: 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--ix-quiet); text-align: center; }
@@ -1916,14 +1943,14 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
    Phones keep them full width, where they are easiest to reach with a thumb.
 ═══════════════════════════════════════════════════════════════════════════ */
 @media (min-width: 960px) {
-  .ix-submit {
+  .ix-submit:where(:not(.ix-mock *)) {
     align-self: center;
     width: auto;
     min-width: 280px;
     max-width: 100%;
     padding: 10px 36px;
   }
-  .ix-search-layout .ix-btn--block {
+  .ix-search-layout .ix-btn--block:where(:not(.ix-mock *)) {
     align-self: flex-end;
     width: auto;
     padding: 0 28px;
@@ -1933,6 +1960,6 @@ html.dark-mode .ix-seg button[aria-pressed="true"] { background: #2A3556; box-sh
 /* Very narrow phones (under 360px): the Home top bar's toggle, wordmark and buttons would touch,
    so the wordmark gets a little smaller and takes only the room left between them. */
 @media (max-width: 359px) {
-  .ix-topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; }
-  .ix-wordmark { justify-self: center; font-size: 22px; }
+  .ix-topbar:where(:not(.ix-mock *)) { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; }
+  .ix-wordmark:where(:not(.ix-mock *)) { justify-self: center; font-size: 22px; }
 }

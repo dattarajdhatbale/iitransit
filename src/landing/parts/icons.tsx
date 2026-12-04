@@ -3,12 +3,6 @@
 
 const base = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
-export const ChevronDown = () => (
-  <svg viewBox="0 0 24 24" {...base} aria-hidden="true">
-    <path d="M6 9l6 6 6-6" />
-  </svg>
-);
-
 export const BellIcon = ({ size = 20 }: { size?: number }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} {...base} aria-hidden="true">
     <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />

@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ShareIcon } from "../../components/icons";
+import { ShareIcon } from "../../components/ixIcons";
+import { EmptySearchScreen, SeatsDemo } from "../parts/AppScreens";
 import { Highlight } from "../parts/Highlight";
 import { BellIcon } from "../parts/icons";
-import { Phone, StatusBar } from "../parts/Phone";
-import { NoRidesFound, SearchScreen } from "../parts/SearchScreen";
+import { Phone } from "../parts/Phone";
 import { usePlayEvents } from "../parts/usePlayEvents";
 
 const SHARE_EXAMPLE = "iitransit.vercel.app/search?id=7Hq2xK";
 
-// 4. Nobody going yet: the app's "No rides found" screen (built from its styles, so the date stays
-// current) with the bell's match, then three tiles for the smaller features. Each tile's picture
+// 4. Nobody going yet: the app's "No rides found" screen (built from its components, so the date
+// stays current) with the bell's match, then three tiles for the smaller features. Each tile's picture
 // plays once when it scrolls in (Motion ON).
 export default function EarlySection() {
   return (
@@ -26,12 +26,7 @@ export default function EarlySection() {
         </div>
         <div className="lp-early-vis" data-reveal data-play="bell" style={{ "--i": 1 } as CSSProperties}>
           <Phone tone="invert">
-            <div className="lp-screen">
-              <StatusBar time="20:15" />
-              <SearchScreen from="MHR" to="Khurda Road Junction Railway Station" days={3} back>
-                <NoRidesFound days={3} />
-              </SearchScreen>
-            </div>
+            <EmptySearchScreen tone="invert" time="20:15" days={3} />
           </Phone>
           <span className="lp-chip-float lp-notif" aria-hidden="true">
             <span className="lp-notif-bell">
@@ -87,7 +82,7 @@ function LinkTile() {
     <div className="lp-tile" data-reveal data-play="toast" style={{ "--i": 0 } as CSSProperties}>
       <div className="lp-tile-vis">
         <button type="button" className="lp-linkchip" onClick={copy} aria-label="Copy the IITransit link">
-          <ShareIcon className="" />
+          <ShareIcon size={16} />
           <span>{SHARE_EXAMPLE}</span>
         </button>
         <span className="lp-toast" key={toastKey} data-replay={toastKey > 0 || undefined} aria-live="polite">
@@ -103,7 +98,8 @@ function LinkTile() {
   );
 }
 
-// Seats go 3 → 2 → 1 as people join, then the app's reminder shows (the real nudge text).
+// Seats go 3 → 2 → 1 as people join, then the app's reminder shows (the ticket's real stepper and
+// nudge text, see SeatsDemo in parts/AppScreens.tsx).
 function SeatsTile() {
   const ref = useRef<HTMLDivElement>(null);
   const [seats, setSeats] = useState(1);
@@ -132,19 +128,7 @@ function SeatsTile() {
   return (
     <div className="lp-tile" ref={ref} data-reveal data-play="seats" style={{ "--i": 1 } as CSSProperties}>
       <div className="lp-tile-vis" aria-hidden="true">
-        <div className="lp-seats">
-          <div className="lp-seat-row">
-            <span>
-              Seats: <strong>{seats} / 3</strong> available
-            </span>
-            <span className="lp-dots">
-              {[0, 1, 2].map((i) => (
-                <i key={i} className={i < 3 - seats ? "lp-taken" : undefined} />
-              ))}
-            </span>
-          </div>
-          <div className="lp-nudge">Contact info viewed 2 times. Mark as full to stop messages.</div>
-        </div>
+        <SeatsDemo free={seats} total={3} viewers={2} />
       </div>
       <h3 className="lp-h3">Keep your seats right</h3>
       <p>Change the seats left as people join. If someone just took your number, the app reminds you.</p>

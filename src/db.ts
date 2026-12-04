@@ -45,7 +45,9 @@ import type { Ride, NewRide, UserProfile } from "./types";
 export type { Ride, UserProfile } from "./types";
 import { buildAlertId, MAX_SEEN_IDS, type RideAlert } from "./utils/alertUtils";
 export type { RideAlert } from "./utils/alertUtils";
-import { nextRevealQuota, revealId } from "./utils/revealUtils";
+import { nextRevealQuota, revealId, RevealLimitError } from "./utils/revealUtils";
+// Re-exported so existing imports from "./db" keep working.
+export { RevealLimitError };
 import { TtlCache, type CacheOptions } from "./utils/ttlCache";
 import { routeCacheKey, type RouteKey } from "./utils/routeQuery";
 import {
@@ -322,17 +324,9 @@ export async function getSharedRide(rideId: string): Promise<Ride | null> {
 // firestore.rules only lets a student read rideContacts/{rideId} once that reveal exists.
 // Revealing the same ride again later costs nothing and doesn't count again.
 //
-// Throws RevealLimitError when the student has used today's reveals.
+// Throws RevealLimitError (utils/revealUtils.ts) when the student has used today's reveals.
 // Called from: App.tsx → handleRevealContact()
 // ─────────────────────────────────────────────────────────────────────────────
-export class RevealLimitError extends Error {
-  readonly resetAtMs: number;
-  constructor(resetAtMs: number) {
-    super("reveal-limit");
-    this.name = "RevealLimitError";
-    this.resetAtMs = resetAtMs;
-  }
-}
 
 export async function revealContact(ride: Ride, uid: string, nowMs: number): Promise<string> {
   if (ride.postedBy.uid !== uid) {

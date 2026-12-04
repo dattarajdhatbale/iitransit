@@ -1,12 +1,12 @@
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { Highlight } from "../parts/Highlight";
+import { FindScreen } from "../parts/AppScreens";
 import { Phone, StatusBar } from "../parts/Phone";
-import { RideCard } from "../parts/RideCard";
-import { SearchScreen } from "../parts/SearchScreen";
 
 // 1. The problem: a ride request buried in the batch group, next to the same morning on IITransit.
-// Names are made up; the phones are decorative (the copy carries the meaning).
+// Names are made up; the phones are decorative (the copy carries the meaning). The IITransit phone
+// is the app's Find a ride, scrolled down to tomorrow morning's rides (see parts/AppScreens.tsx).
 export default function ProblemSection() {
   return (
     <section className="lp-sec" aria-labelledby="lp-problem-title">
@@ -87,24 +87,7 @@ export default function ProblemSection() {
 
           <div className="lp-duo-2" data-reveal>
             <Phone tone="invert">
-              <div className="lp-screen">
-                <StatusBar time="23:42" />
-                <SearchScreen from="RHR" to="Bhubaneswar Railway Station" days={1}>
-                  <RideCard
-                    from="RHR"
-                    to="Bhubaneswar Railway Station"
-                    days={1}
-                    time="06:10"
-                    vehicle="Cab (OLA / Uber / etc.)"
-                    fare={420}
-                    seats={{ left: 2, total: 3 }}
-                    note="2 bags, can fit one more"
-                    postedBy="AARAV MEHTA"
-                    share
-                  />
-                  <RideCard from="MHR" to="Bhubaneswar Railway Station" days={1} time="06:30" vehicle="Auto-rickshaw" fare={300} />
-                </SearchScreen>
-              </div>
+              <FindScreen tone="invert" time="23:42" />
             </Phone>
           </div>
         </div>
