@@ -15,10 +15,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useRef, useState } from "react";
-import { RevealLimitError } from "../db";
 import type { Ride } from "../types";
 import { VEHICLE_LABELS } from "../constants";
-import { REVEALS_PER_DAY } from "../utils/revealUtils";
+import { REVEALS_PER_DAY, RevealLimitError } from "../utils/revealUtils";
 import { getLocalDateISO, nowSeconds } from "../utils/dates";
 import { cn } from "../utils/cn";
 import {
@@ -70,6 +69,9 @@ type RideCardProps = {
   compact?: boolean;
   // Someone else's ride on Watched searches that you haven't seen before: a NEW badge.
   isNew?: boolean;
+  // The landing page's example cards: no element id (so two examples can't clash with each other
+  // or with a real ride), and WhatsApp is a label, not a link, so an example number never opens a chat.
+  demo?: boolean;
 };
 
 const hubClass = (place: PlaceInfo) => (place.hub ? `ix-hub-${place.hub}` : undefined);
@@ -88,6 +90,7 @@ export function RideCard({
   onDismissViews,
   compact = false,
   isNew = false,
+  demo = false,
 }: RideCardProps) {
   const [contact, setContact] = useState<string | null>(null);
   const [contactLoading, setContactLoading] = useState(false);
@@ -252,7 +255,7 @@ export function RideCard({
       fare.total ? fare.total.replace(/ · $/, "") : fare.each,
     ];
     return (
-      <article id={`ride-${ride.id}`} className="ix-stub">
+      <article id={demo ? undefined : `ride-${ride.id}`} className="ix-stub">
         <div className="ix-stub__top">
           <span className="ix-route">
             <span className="ix-code">{from.code}</span>
@@ -276,7 +279,7 @@ export function RideCard({
     const showViews = viewCount > 0 && ride.status === "active";
     return (
       <article
-        id={compact ? undefined : `ride-${ride.id}`}
+        id={compact || demo ? undefined : `ride-${ride.id}`}
         className={cn("ix-ticket", compact && "ix-ticket--compact", routeHub && hubClass(routeHub))}
       >
         <div className="ix-ticket__main">
@@ -424,7 +427,7 @@ export function RideCard({
   const dim = state !== "available";
   return (
     <article
-      id={`ride-${ride.id}`}
+      id={demo ? undefined : `ride-${ride.id}`}
       className={cn("ix-ride", dim && "is-dim", routeHub && hubClass(routeHub), flash && "ix-flash")}
       onAnimationEnd={() => setFlash(false)}
     >
@@ -457,15 +460,22 @@ export function RideCard({
         <div className="ix-ride__contact">
           {contact ? (
             <span className="ix-revealed">
-              <a
-                className="ix-btn ix-btn--wa"
-                href={whatsAppLink(contact, ride)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <WhatsAppIcon />
-                WhatsApp
-              </a>
+              {demo ? (
+                <span className="ix-btn ix-btn--wa">
+                  <WhatsAppIcon />
+                  WhatsApp
+                </span>
+              ) : (
+                <a
+                  className="ix-btn ix-btn--wa"
+                  href={whatsAppLink(contact, ride)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <WhatsAppIcon />
+                  WhatsApp
+                </a>
+              )}
               <span className="ix-number">{formatPhone(contact)}</span>
             </span>
           ) : state === "available" ? (

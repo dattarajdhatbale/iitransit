@@ -14,10 +14,16 @@ interface PhoneProps {
   children: ReactNode;
 }
 
-// A CSS phone frame. The screen's colours come from the tone class (see landing.css).
+// A CSS phone frame. The screen's colours come from the tone class (see landing.css; the app
+// screens in AppScreens.tsx pick theirs with ix-scheme-*). A decorative phone is also inert, so
+// the real buttons and fields drawn inside it can't be focused or clicked.
 export function Phone({ tone, className = "", decorative = true, children }: PhoneProps) {
   return (
-    <div className={`lp-phone lp-ui-${tone} ${className}`} aria-hidden={decorative || undefined}>
+    <div
+      className={`lp-phone lp-ui-${tone} ${className}`}
+      aria-hidden={decorative || undefined}
+      inert={decorative || undefined}
+    >
       {children}
     </div>
   );
@@ -25,7 +31,7 @@ export function Phone({ tone, className = "", decorative = true, children }: Pho
 
 export function StatusBar({ time }: { time: string }) {
   return (
-    <div className="lp-statusbar">
+    <div className="lp-statusbar" aria-hidden="true">
       <span>{time}</span>
       <i>●●●&nbsp;▮</i>
     </div>

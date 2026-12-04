@@ -45,7 +45,7 @@ The home page introduces IITransit to students who haven't used it yet. It opens
 
 - **Who sees it** — New visitors on `/`. Anyone who has used the app signed in on this device, and the installed app, goes straight to `/app`, but only when `/` is the first page of the visit, so pressing Back from the app still shows the page and section links like `/#faq` always work. `/about` always shows it.
 - **Motion** — The intro follows the scroll, and each section's animation plays once as it comes into view. Both start off when the system asks for reduced motion, and a Motion switch on the page turns them on or off and remembers the choice. With Motion off, everything shows in its final state.
-- **Real app screens** — The phones show the app's own screenshots or copies of its components, in the opposite theme to the page so they stand out. Example dates are computed from today, so the screens never look stale.
+- **Real app screens** — The phones show the app's own screens, built from its components and styles (Home with the Leaving soon board, Find a ride, Post a ride, a ride card whose Show contact works, and the empty search), so they always match the app. They use the opposite theme to the page so they stand out (the light theme on the dark How it works band). Names and the number are made up, and example dates are computed from today, so the screens never look stale.
 - **Kept apart from the app** — The landing page and the app load as separate bundles: the page never downloads Firebase, and the app never downloads the animation library.
 
 ---
@@ -167,11 +167,11 @@ src/
     TopBar.tsx         Theme toggle, IITransit, the watched-searches bell and your avatar
     RoutePicker.tsx    Campus place + transit hub tiles, with the swap button
     LeavingSoon.tsx    Home's board of the next rides with a free seat (cached on the device)
+    BoardRow.tsx       One row of that board (also drawn on the landing page)
     DateField.tsx      Date/time field shown the Indian way; opens the phone's own picker
     Pager.tsx          Page numbers for long lists
     ProtectedRoute.tsx Sends signed-out visitors to the sign-in page
     Avatar.tsx         User avatar with profile link and initials fallback
-    icons.tsx          The two icons the landing page's ride cards use
     ixIcons.tsx        The app's icon set (one stroke style, sized in px)
   firebase.ts          Firebase app initialisation
   db.ts                All Firestore reads, writes, and atomic updates
@@ -197,7 +197,7 @@ src/
     intro/             The scroll intro: timeline, frame applier, route maths, scroll mapping
     scenes/            Desktop and mobile scenes and their geometry (generated)
     sections/          One component per section, plus landing.css
-    parts/             Shared pieces: phone frame, ride card copy, screenshots, example dates
+    parts/             Shared pieces: phone frame, the app's screens (AppScreens.tsx), example dates
     styles/            The intro art's colour theme (generated)
 design/intro-art/      Source artwork; tools/make_scenes.py generates the scenes
 firestore.rules        Security rules: who may read and write what, and what a valid ride, reveal and quota look like
